@@ -74,6 +74,14 @@ export function clearStreakMission(run) {
   return run;
 }
 
+// The budget reaches zero the moment the last shot leaves the sling, but that
+// shot is still in the air. If it lands, it was a paid shot like any other: the
+// mission counts and the refund brings the run back.
+export function landStreakShot(run) {
+  run.over = false;
+  return clearStreakMission(run);
+}
+
 export function streakSummary(run, best) {
   if (run.cleared === 0) return "Seria urwana na starcie. Następna pójdzie lepiej.";
   if (run.cleared > best) return `Nowy rekord: ${run.cleared} pod rząd!`;

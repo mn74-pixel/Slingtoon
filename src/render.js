@@ -1,13 +1,14 @@
-import { GameMode, GamePhase, Modifier, Personality, WORLD } from "./game.js?v=0.53.0";
-import { RENDER_MAX_PIXELS, clientPointToWorld, createCropFreeViewport, edgeMarker, renderScale } from "./viewport.js?v=0.53.0";
-import { POUCH_HALF, REST_LEAN, pouchEnds, restPosition, restingGrip, slingFrame, slingGrip } from "./sling-art.js?v=0.53.0";
-import { drawInteractions, drawObjective } from "./interactions-renderer.js?v=0.53.0";
-import { drawCampaignGoal, drawCampaignScene, drawWorldCompanion, setSceneBleed } from "./world-renderer.js?v=0.53.0";
-import { drawSceneLife } from "./scene-life.js?v=0.53.0";
-import { createRng, sprayAngle, stepParticle } from "./particles.js?v=0.53.0";
-import { speechBubbleLayout } from "./prop-art.js?v=0.53.0";
-import { BLOCK_COLOURS, drawTowerBlocks } from "./tower-art.js?v=0.53.0";
-import { surfaceBelow } from "./physics.js?v=0.53.0";
+import { GameMode, GamePhase, Modifier, Personality, WORLD } from "./game.js?v=0.54.0";
+import { RENDER_MAX_PIXELS, clientPointToWorld, createCropFreeViewport, edgeMarker, renderScale } from "./viewport.js?v=0.54.0";
+import { POUCH_HALF, REST_LEAN, pouchEnds, restPosition, restingGrip, slingFrame, slingGrip } from "./sling-art.js?v=0.54.0";
+import { drawInteractions, drawObjective } from "./interactions-renderer.js?v=0.54.0";
+import { drawCampaignGoal, drawCampaignScene, drawWorldCompanion, setSceneBleed } from "./world-renderer.js?v=0.54.0";
+import { drawSceneLife } from "./scene-life.js?v=0.54.0";
+import { createRng, sprayAngle, stepParticle } from "./particles.js?v=0.54.0";
+import { speechBubbleLayout } from "./prop-art.js?v=0.54.0";
+import { BLOCK_COLOURS, drawTowerBlocks } from "./tower-art.js?v=0.54.0";
+import { surfaceBelow } from "./physics.js?v=0.54.0";
+import { EDGE, ball, bush, clouds, curtain, finishScene, glow, grass, hills, lamp, linear, picture, planks, plant, room, shape, shelf, sky, slab, softShadow, strip, stroke, sun, tree, volume, water, windowFrame } from "./scenery.js?v=0.54.0";
 
 // How long the hero takes to turn around when a bounce sends them back.
 const TURN_SECONDS = 0.12;
@@ -115,6 +116,8 @@ export class GameRenderer {
     this.fanAngle = 0;
     this.time = 0;
     this.sceneSpan = { left: 0, width: WORLD.width };
+    this.backdrop = null;
+    this.backdropKey = "";
     this.blasts = [];
     // Seeded, and reseeded per flight, so the same shot throws the same sparks
     // in the game, in a replay and in an offline render.
@@ -332,6 +335,16 @@ export class GameRenderer {
       this.trail.length = 0;
       this.lastTrailPoint = null;
     }
+    this.trimEffects();
+  }
+
+  // A cheer the game itself does not know about: streaks live in the shell.
+  cheer(text) {
+    this.callouts.push({ x: WORLD.width / 2, y: 132, text, age: 0, life: 1.9, angle: -0.04 });
+    this.trimEffects();
+  }
+
+  trimEffects() {
     if (this.particles.length > 140) this.particles.splice(0, this.particles.length - 140);
     if (this.callouts.length > 4) this.callouts.splice(0, this.callouts.length - 4);
   }
@@ -389,7 +402,9 @@ export class GameRenderer {
     ctx.save();
     ctx.translate(this.viewport.offsetX, this.viewport.offsetY);
 
+    // Under a shaken board the still one shows at the edge, not a bare strip.
     if (this.shake > 0) {
+      this.drawBackground(ctx);
       const x = (this.random() - 0.5) * this.shake;
       const y = (this.random() - 0.5) * this.shake * 0.72;
       ctx.translate(x, y);
@@ -475,7 +490,28 @@ export class GameRenderer {
     }
   }
 
+  // Nothing in a backdrop moves, so it is painted once per board and size and
+  // then copied. That pays for gradients and shaded shapes a phone could not
+  // afford sixty times a second.
   drawBackground(ctx) {
+    const { width, height } = this.canvas, view = this.viewport;
+    const key = [this.model.level.id, width, height, view.width, view.height, view.offsetX, view.offsetY, this.background ? this.backgroundSource : ""].join("|");
+    if (this.backdropKey !== key) {
+      this.backdropKey = key;
+      if (!this.backdrop || this.backdrop.width !== width || this.backdrop.height !== height) this.backdrop = this.createSurface?.(width, height) ?? null;
+      const paint = this.backdrop?.getContext("2d");
+      if (paint) {
+        paint.setTransform(width / view.width, 0, 0, height / view.height, 0, 0);
+        paint.translate(view.offsetX, view.offsetY);
+        this.paintBackdrop(paint);
+      } else this.backdrop = null;
+    }
+    if (this.backdrop) ctx.drawImage(this.backdrop, -view.offsetX, -view.offsetY, view.width, view.height);
+    else this.paintBackdrop(ctx);
+  }
+
+  paintBackdrop(ctx) {
+    ctx.save();
     if (this.background) {
       this.drawBackdropImage(ctx);
     } else {
@@ -486,14 +522,12 @@ export class GameRenderer {
     // The washes used to stop at the world edge, which put a tint step exactly
     // where the margin began — the same seam the backdrop copy was making.
     const ox = this.viewport.bleedX, oy = this.viewport.bleedY;
-    const washX = -ox, washY = -oy, washW = WORLD.width + ox * 2, washH = WORLD.height + oy * 2;
-    ctx.fillStyle = "rgba(49,34,75,.23)";
-    ctx.fillRect(washX, washY, washW, washH);
     if (visual?.wash) {
       ctx.fillStyle = visual.wash;
-      ctx.fillRect(washX, washY, washW, washH);
+      ctx.fillRect(-ox, -oy, WORLD.width + ox * 2, WORLD.height + oy * 2);
     }
     if (visual?.gag) this.drawSceneGag(ctx, visual.gag, visual.accent, visual.gagX, visual.gagY);
+    ctx.restore();
   }
 
   drawProceduralScene(ctx) {
@@ -510,7 +544,16 @@ export class GameRenderer {
       park: () => this.drawParkScene(ctx),
       lake: () => this.drawLakeScene(ctx),
     };
+    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
     (scenes[this.model.level.scene] ?? scenes.laundry)();
+    finishScene(ctx, this.sceneView(), this.model.level.scene);
+    ctx.restore();
+  }
+
+  // What the painters call `view`: the part of the world on screen.
+  sceneView() {
+    const { bleedX, bleedY } = this.viewport;
+    return { x: -bleedX, w: WORLD.width + bleedX * 2, top: -bleedY, bottom: WORLD.height + bleedY };
   }
 
   // Same rule as the campaign scenes: a band of scenery spans everything the
@@ -521,234 +564,207 @@ export class GameRenderer {
     ctx.fillRect(-ox, y, WORLD.width + ox * 2, height);
   }
 
-  drawRoomBase(ctx, wallTop, wallBottom, floorTop, floorBottom) {
-    const wall = ctx.createLinearGradient(0, 0, 0, 510);
-    wall.addColorStop(0, wallTop);
-    wall.addColorStop(1, wallBottom);
-    const oy = this.viewport.bleedY;
-    this.sceneBand(ctx, -oy, 510 + oy, wall);
-    this.sceneBand(ctx, 510, 76, floorTop);
-    this.sceneBand(ctx, 586, 54 + this.viewport.bleedY, floorBottom);
-    this.sceneBand(ctx, 496, 14, "rgba(25, 20, 45, 0.14)");
-  }
-
+  // Home scenes share one language with the campaign: light from the window,
+  // thin tinted edges, and a right side that steps back, because that is where
+  // goals sit (x 1000-1200, y 300-465). A fort's board drops solid furniture,
+  // which would read as one more of its blocks.
   drawLaundryScene(ctx) {
-    this.drawRoomBase(ctx, "#b9f0df", "#77cbbd", "#e7d9bb", "#7e6688");
-    ctx.save();
-    ctx.globalAlpha = 0.16;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 3;
-    // The tiles cover the whole visible wall, on the same 72 px grid.
-    const tileOx = Math.ceil(this.viewport.offsetX / 72) * 72, tileOy = Math.ceil(this.viewport.bleedY / 72) * 72;
-    for (let x = -tileOx; x < WORLD.width + tileOx; x += 72) {
-      ctx.beginPath(); ctx.moveTo(x, -tileOy); ctx.lineTo(x, 510); ctx.stroke();
+    const view = this.sceneView(), fort = Boolean(this.model.level.towers);
+    room(ctx, view, { wall: ["#c5f1e6", "#93d8cd", "#6fbdb8"], floor: ["#e2c9a4", "#8c6a86"], pattern: "tiles", light: 690 });
+    windowFrame(ctx, 64, 176, 176, 158, "#7ccbf0", "#fdf0cf");
+    for (const [x, tint] of fort ? [] : [[330, "#f4ecdf"], [502, "#a99be0"]]) {
+      softShadow(ctx, x + 76, 516, 98, 12);
+      slab(ctx, x, 262, 154, 250, tint, 18); slab(ctx, x + 12, 274, 130, 40, "rgba(255, 255, 255, .5)", 9, 1.5);
+      ball(ctx, x + 34, 294, 8, "#e8788c", 1.5); slab(ctx, x + 66, 286, 62, 16, "#4b5d86", 5, 1.5);
+      ball(ctx, x + 77, 404, 60, "#d5dbe8"); ball(ctx, x + 77, 404, 46, "#33456f");
+      ctx.save(); ctx.beginPath(); ctx.arc(x + 77, 404, 43, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = linear(ctx, 0, 392, 0, 450, [[0, "#8fe3ea"], [1, "#3f93bf"]]); ctx.beginPath(); ctx.moveTo(x + 30, 412); ctx.quadraticCurveTo(x + 56, 394, x + 78, 408); ctx.quadraticCurveTo(x + 102, 422, x + 124, 404); ctx.lineTo(x + 124, 452); ctx.lineTo(x + 30, 452); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255, 255, 255, .85)"; for (const [dx, dy, r] of [[56, 403, 8], [70, 399, 6], [92, 411, 8], [106, 407, 5]]) { ctx.beginPath(); ctx.arc(x + dx, dy, r, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      ctx.strokeStyle = "rgba(255, 255, 255, .6)"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x + 77, 404, 36, 3.5, 4.5); ctx.stroke();
     }
-    for (let y = -tileOy; y < 510; y += 72) {
-      ctx.beginPath(); ctx.moveTo(-tileOx, y); ctx.lineTo(WORLD.width + tileOx, y); ctx.stroke();
-    }
-    ctx.restore();
-    for (const x of [350, 520]) {
-      roundedRect(ctx, x, 238, 145, 258, 20);
-      strokeFill(ctx, x === 350 ? "#fff4d8" : "#a28bff", PALETTE.ink, 7);
-      ctx.beginPath(); ctx.arc(x + 72, 363, 48, 0, Math.PI * 2); strokeFill(ctx, "#302a52", PALETTE.ink, 7);
-      ctx.beginPath(); ctx.arc(x + 72, 363, 34, 0, Math.PI * 2); strokeFill(ctx, "#75d8df", PALETTE.ink, 4);
-      ctx.fillStyle = PALETTE.coral; ctx.beginPath(); ctx.arc(x + 39, 274, 7, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 5;
     // Sznurek biegnie przez cały pokój, nie do połowy.
-    ctx.beginPath(); ctx.moveTo(65, 120); ctx.quadraticCurveTo(420, 186, 780, 128); ctx.quadraticCurveTo(1060, 92, 1235, 130); ctx.stroke();
-    for (const [x, colour] of [[132, PALETTE.gold], [245, PALETTE.coral], [575, PALETTE.violet], [790, PALETTE.gold], [1010, PALETTE.coral]]) {
-      ctx.fillStyle = colour; ctx.fillRect(x, 128, 70, 68); ctx.strokeRect(x, 128, 70, 68);
+    ctx.strokeStyle = "rgba(60, 44, 88, .5)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(view.x, 96); ctx.lineTo(65, 112); ctx.quadraticCurveTo(420, 176, 780, 118); ctx.quadraticCurveTo(1060, 82, 1235, 120); ctx.lineTo(view.x + view.w, 104); ctx.stroke();
+    for (const [x, y, tint, kind] of [[290, 144, "#ef9aa2", "shirt"], [430, 151, "#f5d58a", "towel"], [560, 148, "#a99be0", "shirt"], [700, 134, "#fff3df", "towel"], [850, 116, "#8fd3cf", "shirt"]]) {
+      if (kind === "shirt") shape(ctx, [[x - 24, y], [x + 24, y], [x + 46, y + 22], [x + 32, y + 38], [x + 24, y + 30], [x + 24, y + 78], [x - 24, y + 78], [x - 24, y + 30], [x - 32, y + 38], [x - 46, y + 22]], tint, 2);
+      else { slab(ctx, x - 28, y, 56, 74, tint, 4, 2); ctx.fillStyle = "rgba(255, 255, 255, .5)"; ctx.fillRect(x - 28, y + 54, 56, 6); }
+      for (const dx of [-17, 17]) slab(ctx, x + dx - 3, y - 8, 6, 15, "#d9a868", 2, 1);
     }
     this.drawLaundryCorner(ctx);
-    ctx.fillStyle = "rgba(255,255,255,.72)";
-    ctx.font = "900 38px system-ui, sans-serif";
-    ctx.fillText("PRALNIA", 55, 75);
   }
 
   // Prawa strona pralni. Cztery scenerie domowe kończyły się w połowie kadru —
-  // pralnia nie miała nic za x=665, salon za 773, kuchnia za 883, jezioro za
-  // 515. Na ekranie czyta się to jako „wszystko ściśnięte po lewej", niezależnie
+  // na ekranie czyta się to jako „wszystko ściśnięte po lewej", niezależnie
   // od tego, jak rozstawione są przeszkody.
   drawLaundryCorner(ctx) {
-    roundedRect(ctx, 985, 238, 245, 18, 6); strokeFill(ctx, "#8f7bb4", PALETTE.ink, 5);
-    for (const [x, colour, height] of [[1005, "#ffd35f", 52], [1065, "#6fd7c8", 66], [1125, "#ff8b79", 44], [1180, "#a28bff", 58]]) {
-      roundedRect(ctx, x, 238 - height, 42, height, 8); strokeFill(ctx, colour, PALETTE.ink, 5);
-    }
-    roundedRect(ctx, 1040, 404, 180, 106, 16); strokeFill(ctx, "#f0e2c4", PALETTE.ink, 7);
-    ctx.strokeStyle = "rgba(25,20,45,.35)"; ctx.lineWidth = 4;
-    for (let x = 1062; x < 1215; x += 26) { ctx.beginPath(); ctx.moveTo(x, 412); ctx.lineTo(x, 502); ctx.stroke(); }
-    for (const [x, y, colour] of [[1075, 392, "#ff8b79"], [1128, 384, "#6fd7c8"], [1170, 396, "#ffd35f"]]) {
-      ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = PALETTE.ink; ctx.lineWidth = 5; ctx.stroke();
-    }
+    shelf(ctx, 985, 238, 245, [["jar", 42, 52, "#f0cf86"], ["jar", 42, 66, "#8fd0c8"], ["jar", 42, 44, "#eba394"], ["jar", 42, 58, "#b3a5dd"]]);
+    if (this.model.level.towers) return;
+    softShadow(ctx, 1130, 514, 112, 11);
+    for (const [x, y, tint] of [[1082, 414, "#e5a79c"], [1130, 406, "#9acfc8"], [1176, 416, "#ecd196"]]) ball(ctx, x, y, 24, tint, 2);
+    shape(ctx, [[1040, 420], [1220, 420], [1204, 512], [1056, 512]], "#d8c0a0");
+    ctx.strokeStyle = "rgba(90, 58, 70, .28)"; ctx.lineWidth = 3;
+    for (let x = 1064; x < 1204; x += 22) { ctx.beginPath(); ctx.moveTo(x, 428); ctx.lineTo(x + (1130 - x) * 0.1, 506); ctx.stroke(); }
   }
 
   drawLivingRoomScene(ctx) {
-    this.drawRoomBase(ctx, "#d9c9f7", "#9b82c3", "#d5a56c", "#604a6f");
-    ctx.fillStyle = "rgba(255,245,217,.14)";
-    for (let x = 0; x < WORLD.width; x += 105) ctx.fillRect(x, 510, 5, 76);
-    roundedRect(ctx, 368, 278, 405, 232, 38);
-    strokeFill(ctx, "#6250a1", PALETTE.ink, 8);
-    roundedRect(ctx, 400, 315, 160, 133, 28); strokeFill(ctx, "#8b72d9", PALETTE.ink, 5);
-    roundedRect(ctx, 580, 315, 160, 133, 28); strokeFill(ctx, "#8b72d9", PALETTE.ink, 5);
-    ctx.fillStyle = PALETTE.gold; ctx.beginPath(); ctx.arc(548, 458, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    roundedRect(ctx, 73, 98, 228, 142, 17); strokeFill(ctx, PALETTE.cream, PALETTE.ink, 7);
-    ctx.fillStyle = PALETTE.coral; ctx.font = "900 35px system-ui, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("SZTUKA", 187, 158); ctx.fillStyle = PALETTE.ink; ctx.font = "900 16px system-ui, sans-serif"; ctx.fillText("(podobno)", 187, 191);
-    ctx.textAlign = "start";
+    const view = this.sceneView(), fort = Boolean(this.model.level.towers);
+    room(ctx, view, { wall: ["#d9cdf6", "#b7a3de", "#9682c4"], floor: ["#dcae7c", "#7d5670"], pattern: "stripes", light: 800 });
+    windowFrame(ctx, 78, 118, 206, 214, "#83c9f2", "#ffe9c4");
+    curtain(ctx, 30, 92, 62, 296, "#e58f9c", 1); curtain(ctx, 270, 92, 62, 296, "#e58f9c", -1);
+    slab(ctx, 16, 84, 332, 11, "#a87f6a", 5, 1.5);
+    picture(ctx, 474, 128, 176, 116, "#d9ae72", (x, y, w, h) => {
+      ctx.fillStyle = linear(ctx, 0, y, 0, y + h, [[0, "#f6b48e"], [1, "#fbe6c0"]]); ctx.fillRect(x, y, w, h);
+      ball(ctx, x + w * 0.7, y + h * 0.42, 15, "#fff1cc", 0);
+      shape(ctx, [[x, y + h], [x + w * 0.32, y + h * 0.34], [x + w * 0.66, y + h]], "#7d6fae", 0); shape(ctx, [[x + w * 0.38, y + h], [x + w * 0.72, y + h * 0.5], [x + w, y + h]], "#5f86a8", 0);
+    });
+    if (!fort) {
+      softShadow(ctx, 570, 520, 250, 17, 0.36);
+      slab(ctx, 372, 300, 396, 176, "#7a68bd", 36); slab(ctx, 400, 324, 164, 116, "#8f7dd2", 24, 2); slab(ctx, 576, 324, 164, 116, "#8f7dd2", 24, 2);
+      slab(ctx, 392, 420, 356, 60, "#9a89da", 18, 2); slab(ctx, 352, 372, 58, 126, "#6b5aae", 24); slab(ctx, 730, 372, 58, 126, "#6b5aae", 24);
+      for (const x of [376, 744]) slab(ctx, x, 494, 20, 22, "#8a5d4e", 4, 1.5);
+      ctx.save(); ctx.translate(446, 396); ctx.rotate(-0.2); slab(ctx, -34, -30, 68, 58, "#f0b46e", 13, 2); ctx.restore();
+      ctx.save(); ctx.translate(692, 398); ctx.rotate(0.24); slab(ctx, -32, -28, 64, 56, "#e58f9c", 13, 2); ctx.restore();
+    }
+    // Dywan leży na podłodze, więc jest elipsą, nie prostokątem.
+    for (const [rx, tint] of [[330, "rgba(232, 128, 142, .5)"], [270, "rgba(255, 236, 206, .38)"], [214, "rgba(232, 128, 142, .42)"]]) { ctx.fillStyle = tint; ctx.beginPath(); ctx.ellipse(640, 556, rx, rx * 0.085, 0, 0, Math.PI * 2); ctx.fill(); }
     this.drawLivingRoomCorner(ctx);
-    ctx.fillStyle = "rgba(25,20,45,.55)"; ctx.font = "900 27px system-ui, sans-serif"; ctx.fillText("SALON · STREFA ZAGINIĘĆ", 55, 65);
   }
 
   // Prawa strona salonu. Pierwsza wersja postawiła tu regał pełny jasnych
-  // książek — i cel misji 2 i 4 wylądował dokładnie na nim. Cele w tej scenerii
-  // siadają nisko (y 380–460) i po prawej (x 1000–1200), więc meble trzymają
-  // się nad tym pasem albo na lewo od niego, w kolorach bliskich ścianie. Głębia
-  // zamiast konkurencji.
+  // książek — i cel misji 2 i 4 wylądował dokładnie na nim. Głębia zamiast
+  // konkurencji: półka wisi nad pasem celów, lampa i roślina po bokach.
   drawLivingRoomCorner(ctx) {
-    const recede = "rgba(25, 20, 45, 0.5)";
-    roundedRect(ctx, 812, 182, 124, 96, 12); strokeFill(ctx, "#8b72d9", recede, 6);
-    ctx.fillStyle = "rgba(255,245,217,.5)"; ctx.fillRect(828, 198, 92, 64);
-    roundedRect(ctx, 968, 246, 208, 116, 12); strokeFill(ctx, "#6250a1", recede, 6);
-    ctx.strokeStyle = recede; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(974, 306); ctx.lineTo(1170, 306); ctx.stroke();
-    for (const [x, y, w, h] of [
-      [980, 262, 14, 44], [998, 268, 12, 38], [1014, 264, 16, 42],
-      [980, 322, 13, 40], [997, 316, 15, 46], [1120, 330, 44, 32],
-    ]) { ctx.fillStyle = "rgba(255, 211, 95, 0.42)"; ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); }
-    ctx.strokeStyle = recede; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.moveTo(1226, 510); ctx.lineTo(1226, 330); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(1186, 326); ctx.lineTo(1266, 326); ctx.lineTo(1250, 268); ctx.lineTo(1202, 268); ctx.closePath();
-    ctx.fillStyle = "rgba(229, 198, 111, 0.58)"; ctx.fill(); ctx.stroke();
-    roundedRect(ctx, 880, 454, 58, 56, 10); strokeFill(ctx, "#8a6048", recede, 5);
-    ctx.fillStyle = "rgba(87, 168, 111, 0.66)";
-    for (const [dx, dy, r] of [[-12, -16, 20], [12, -22, 17], [0, -36, 15]]) {
-      ctx.beginPath(); ctx.arc(909 + dx, 454 + dy, r, 0, Math.PI * 2); ctx.fill();
-    }
+    shelf(ctx, 950, 212, 226, [["book", 19, 56, "#cf8a94"], ["book", 15, 48, "#d9b67c"], ["book", 21, 61, "#8f9fd0"], ["book", 16, 52, "#8dbcae"], ["jar", 34, 38, "#e0c4a4"], ["book", 20, 58, "#b38bc0"], ["book", 15, 46, "#d99a7c"]]);
+    lamp(ctx, 1228, 286, 516, "#ecd0a0");
+    if (!this.model.level.towers) plant(ctx, 880, 520, 0.86);
   }
 
   drawKitchenScene(ctx) {
-    this.drawRoomBase(ctx, "#ffe4b5", "#eea780", "#d8c7a8", "#62485f");
-    ctx.fillStyle = "rgba(255,255,255,.23)";
-    for (let y = 48; y < 430; y += 70) for (let x = (y / 70) % 2 * 35; x < WORLD.width; x += 70) ctx.fillRect(x, y, 66, 66);
-    ctx.fillStyle = "#49385f"; ctx.fillRect(300, 295, 772, 28);
-    for (const x of [315, 510, 705, 890]) {
-      roundedRect(ctx, x, 323, 178, 176, 10); strokeFill(ctx, x === 510 ? "#ff8b79" : "#7c63e7", PALETTE.ink, 6);
-      ctx.fillStyle = PALETTE.gold; ctx.beginPath(); ctx.arc(x + 89, 350, 7, 0, Math.PI * 2); ctx.fill();
+    const view = this.sceneView(), fort = Boolean(this.model.level.towers);
+    room(ctx, view, { wall: ["#ffedcd", "#fbd2aa", "#eeb091"], floor: ["#e6cfae", "#856078"], pattern: "tiles", light: 730 });
+    windowFrame(ctx, 66, 146, 196, 180, "#86d0f0", "#fff0cf");
+    curtain(ctx, 44, 122, 74, 104, "#ef9f86", 1); curtain(ctx, 210, 122, 74, 104, "#ef9f86", -1);
+    // Okap i garnki wiszą nad blatem.
+    stroke(ctx, [[330, 134], [482, 134]], "#a87a68", 6);
+    for (const [x, r, tint] of [[356, 21, "#d98a72"], [406, 25, "#8d9cc0"], [458, 19, "#d9b070"]]) { stroke(ctx, [[x, 136], [x, 162]], "#8a6a74", 4); ball(ctx, x, 162 + r, r, tint, 2); ctx.fillStyle = "rgba(255, 255, 255, .35)"; ctx.beginPath(); ctx.arc(x - r * 0.35, 162 + r * 0.7, r * 0.24, 0, Math.PI * 2); ctx.fill(); }
+    if (!fort) {
+      softShadow(ctx, 690, 518, 420, 14);
+      for (const [index, x] of [312, 500, 688, 876].entries()) {
+        slab(ctx, x, 338, 184, 172, index === 1 ? "#dfe5ee" : "#8f7fc9", 7);
+        if (index === 1) {
+          slab(ctx, x + 18, 384, 148, 100, "#3d3f66", 10); glow(ctx, x + 92, 446, 70, "255, 170, 96", 0.6); ctx.strokeStyle = "rgba(255, 255, 255, .3)"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x + 42, 460); ctx.lineTo(x + 84, 402); ctx.stroke();
+          for (let i = 0; i < 4; i += 1) ball(ctx, x + 40 + i * 35, 362, 8, "#e8788c", 1.5);
+        } else { slab(ctx, x + 15, 354, 154, 140, "#9f90d6", 8, 1.5); slab(ctx, x + 70, 366, 44, 9, "#f0cf86", 4, 1.5); }
+      }
+      slab(ctx, 298, 320, 776, 22, "#f4e2c8", 6);
+      // Garnek na kuchence, deska i cytryny: ktoś tu gotował.
+      slab(ctx, 548, 276, 88, 44, "#d96f78", 10); slab(ctx, 540, 268, 104, 11, "#e89a98", 5, 1.5); ball(ctx, 592, 264, 6, "#f0cf86", 1.5);
+      slab(ctx, 716, 262, 62, 58, "#c99a72", 8, 2); for (const [x, y] of [[806, 308], [826, 308], [816, 294]]) ball(ctx, x, y, 11, "#f0d070", 1.5);
     }
-    ctx.strokeStyle = PALETTE.ink; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.moveTo(100, 120); ctx.lineTo(100, 205); ctx.moveTo(170, 120); ctx.lineTo(170, 205); ctx.stroke();
-    ctx.fillStyle = PALETTE.coral; ctx.beginPath(); ctx.arc(100, 218, 25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     this.drawKitchenCorner(ctx);
-    if (!this.model.level.towers) { ctx.fillStyle = "rgba(25,20,45,.58)"; ctx.font = "900 28px system-ui, sans-serif"; ctx.fillText("KUCHNIA · BHP WYSZŁO", 55, 65); }
   }
 
   // Koniec kuchni: lodówka i półka ze słoikami. Pierwsza wersja postawiła je w
-  // pełnym kontraście i cel misji 5 wylądował na drzwiach lodówki. Tak samo jak
-  // w salonie: prawa strona cofa się kolorem, żeby cel zawsze czytał się na
-  // wierzchu, a półka przenosi się na pustą ścianę po lewej.
+  // pełnym kontraście i cel misji 5 wylądował na drzwiach lodówki. Prawa
+  // strona cofa się kolorem, żeby cel zawsze czytał się na wierzchu.
   drawKitchenCorner(ctx) {
-    const recede = "rgba(25, 20, 45, 0.45)";
-    roundedRect(ctx, 1146, 250, 124, 260, 14); strokeFill(ctx, "rgba(223, 231, 240, 0.62)", recede, 6);
-    ctx.strokeStyle = recede; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(1152, 336); ctx.lineTo(1264, 336); ctx.stroke();
-    ctx.fillStyle = "rgba(143, 123, 180, 0.62)";
-    ctx.fillRect(1248, 280, 10, 42); ctx.strokeRect(1248, 280, 10, 42);
-    ctx.fillRect(1248, 354, 10, 46); ctx.strokeRect(1248, 354, 10, 46);
-    roundedRect(ctx, 508, 172, 126, 14, 5); strokeFill(ctx, "rgba(143, 123, 180, 0.66)", recede, 4);
-    for (const [x, colour] of [[520, "rgba(255, 139, 121, 0.6)"], [556, "rgba(111, 215, 200, 0.6)"], [592, "rgba(255, 211, 95, 0.6)"]]) {
-      roundedRect(ctx, x, 136, 30, 36, 6); strokeFill(ctx, colour, recede, 4);
-    }
+    shelf(ctx, 560, 196, 176, [["jar", 32, 44, "#e8a08c"], ["jar", 32, 52, "#93cfc4"], ["jar", 32, 38, "#ecd08c"], ["jar", 32, 48, "#b3a2d8"]]);
+    if (this.model.level.towers) return;
+    softShadow(ctx, 1202, 516, 84, 11);
+    slab(ctx, 1138, 222, 128, 290, "#dfd9e2", 16); slab(ctx, 1146, 230, 112, 92, "#e9e4ea", 11, 1.5); slab(ctx, 1146, 330, 112, 172, "#e9e4ea", 11, 1.5);
+    slab(ctx, 1240, 262, 9, 42, "#a99fbc", 4, 1.5); slab(ctx, 1240, 346, 9, 56, "#a99fbc", 4, 1.5);
   }
 
-  drawOutdoorBase(ctx, skyTop, skyBottom, grass) {
-    const sky = ctx.createLinearGradient(0, 0, 0, 520);
-    sky.addColorStop(0, skyTop); sky.addColorStop(1, skyBottom);
-    this.sceneBand(ctx, -this.viewport.bleedY, 586 + this.viewport.bleedY, sky);
-    ctx.fillStyle = "#fff4d8";
-    for (const [x, y, s] of [[180, 120, 1], [540, 75, .8], [935, 140, 1.2]]) {
-      ctx.beginPath(); ctx.arc(x, y, 32 * s, 0, Math.PI * 2); ctx.arc(x + 40 * s, y - 10, 42 * s, 0, Math.PI * 2); ctx.arc(x + 80 * s, y + 3, 30 * s, 0, Math.PI * 2); ctx.fill();
-    }
-    // The hills run on flat past the world box to whatever the screen shows;
-    // closing them at x 0 and 1280 left sky showing under them on wide phones.
-    const ox = this.viewport.offsetX, oy = this.viewport.bleedY;
-    ctx.fillStyle = grass; ctx.beginPath(); ctx.moveTo(-ox, 430); ctx.lineTo(0, 430); ctx.quadraticCurveTo(310, 350, 610, 440); ctx.quadraticCurveTo(960, 330, 1280, 420); ctx.lineTo(1280 + ox, 420); ctx.lineTo(1280 + ox, 640 + oy); ctx.lineTo(-ox, 640 + oy); ctx.closePath(); ctx.fill();
-    this.sceneBand(ctx, 574, 66 + this.viewport.bleedY, "#2f7d67");
+  drawOutdoorBase(ctx, { skyStops, sunAt, spots, far, near, lawn }) {
+    const view = this.sceneView();
+    sky(ctx, view, skyStops, 470);
+    sun(ctx, sunAt[0], sunAt[1], 40, sunAt[2]);
+    clouds(ctx, view, spots, "#ffffff", "#cfe0ee");
+    hills(ctx, view, 418, 74, 190, 0.6, far[0], far[1]);
+    hills(ctx, view, 462, 62, 128, 2.4, near[0], near[1]);
+    ctx.fillStyle = linear(ctx, 0, 462, 0, 640, [[0, lawn[0]], [0.62, lawn[1]], [1, lawn[2]]]);
+    ctx.beginPath(); ctx.moveTo(view.x, view.bottom); ctx.lineTo(view.x, 486); ctx.lineTo(0, 486); ctx.quadraticCurveTo(320, 456, 640, 484); ctx.quadraticCurveTo(960, 510, 1280, 478); ctx.lineTo(view.x + view.w, 478); ctx.lineTo(view.x + view.w, view.bottom); ctx.closePath(); ctx.fill();
   }
 
   drawGardenScene(ctx) {
-    this.drawOutdoorBase(ctx, "#7dd7e8", "#d5f4dd", "#67bd76");
-    ctx.fillStyle = "#a86552"; ctx.fillRect(330, 335, 520, 250);
-    ctx.fillStyle = "#fff2cf"; for (let x = 345; x < 845; x += 85) ctx.fillRect(x, 352, 70, 48);
-    ctx.strokeStyle = PALETTE.ink; ctx.lineWidth = 6; ctx.strokeRect(330, 335, 520, 250);
-    for (const [x, colour] of [[65, PALETTE.gold], [250, PALETTE.coral], [900, PALETTE.violet]]) {
-      ctx.fillStyle = "#74513f"; ctx.fillRect(x + 36, 300, 20, 150);
-      ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x + 45, 275, 70, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    const view = this.sceneView(), fort = Boolean(this.model.level.towers);
+    this.drawOutdoorBase(ctx, { skyStops: [[0, "#5cc2ea"], [0.6, "#b2e6ec"], [1, "#f6f6d8"]], sunAt: [1130, 104, "255, 240, 176"], spots: [[215, 138, 0.95], [585, 92, 0.72], [905, 164, 0.6]], far: ["#a9dcc6", "#8ccfae"], near: ["#7fcb9c", "#5cb584"], lawn: ["#86cf7c", "#4fa673", "#2f7d67"] });
+    tree(ctx, 105, 520, 1.12, "#5fb77c", "#3c8f6c", "#a6df8f"); tree(ctx, 268, 500, 0.82, "#e89aa8", "#bf6f8e", "#ffd0cf");
+    if (!fort) {
+      // Szklarnia zamiast ceglanego bloku: światło przez nią przechodzi.
+      softShadow(ctx, 590, 540, 270, 17);
+      ctx.fillStyle = "rgba(226, 250, 246, .55)"; ctx.fillRect(366, 356, 448, 182);
+      for (const [x, tint] of [[420, "#4fa673"], [508, "#e8909c"], [596, "#5fb77c"], [684, "#ecc06c"], [764, "#4fa673"]]) bush(ctx, x, 522, 0.95, tint, "#b5e59a");
+      slab(ctx, 360, 500, 460, 40, "#c98a72", 5);
+      ctx.strokeStyle = "#f4ead6"; ctx.lineWidth = 7; for (let x = 366; x <= 814; x += 89.6) { ctx.beginPath(); ctx.moveTo(x, 356); ctx.lineTo(x, 502); ctx.stroke(); } ctx.beginPath(); ctx.moveTo(366, 428); ctx.lineTo(814, 428); ctx.stroke();
+      ctx.fillStyle = "rgba(236, 252, 250, .72)"; ctx.beginPath(); ctx.moveTo(344, 356); ctx.lineTo(436, 286); ctx.lineTo(744, 286); ctx.lineTo(836, 356); ctx.closePath(); ctx.fill(); ctx.stroke();
+      stroke(ctx, [[540, 288], [522, 354]], "#f4ead6", 5); stroke(ctx, [[640, 288], [658, 354]], "#f4ead6", 5);
+      ctx.fillStyle = "rgba(255, 255, 255, .3)"; for (const x of [392, 572]) { ctx.beginPath(); ctx.moveTo(x, 498); ctx.lineTo(x + 62, 360); ctx.lineTo(x + 92, 360); ctx.lineTo(x + 30, 498); ctx.closePath(); ctx.fill(); }
     }
     this.drawGardenCorner(ctx);
-    if (!this.model.level.towers) { ctx.fillStyle = "rgba(25,20,45,.58)"; ctx.font = "900 28px system-ui, sans-serif"; ctx.fillText("OGRÓD · STREFA GNOMA", 55, 65); }
+    strip(ctx, view, 566, view.bottom, [[0, "rgba(47, 125, 103, 0)"], [0.3, "rgba(47, 125, 103, .8)"], [1, "rgba(30, 88, 84, .9)"]]);
+    grass(ctx, view, 574, "rgba(150, 220, 140, .5)");
+    for (const [x, y, tint] of [[60, 562, "#ffd0d6"], [118, 574, "#fff0b4"], [338, 566, "#ffd0d6"], [872, 566, "#fff0b4"], [960, 576, "#d9ccff"], [1236, 564, "#ffd0d6"]]) { for (let i = 0; i < 5; i += 1) { ctx.fillStyle = tint; ctx.beginPath(); ctx.arc(x + Math.cos(i * 1.257) * 5, y + Math.sin(i * 1.257) * 5, 4, 0, Math.PI * 2); ctx.fill(); } ctx.fillStyle = "#e8b04e"; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
   }
 
   // Koniec ogrodu: drzewo i płot. Krasnal-cel stoi nisko przy x=1080, więc płot
   // jest niski i stoi za nim, a korona drzewa wysoko nad pasem rozgrywki.
   drawGardenCorner(ctx) {
-    ctx.fillStyle = "#74513f"; ctx.fillRect(1176, 244, 20, 214);
-    ctx.fillStyle = "#4f9c63"; ctx.strokeStyle = PALETTE.ink; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(1186, 222, 74, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = "rgba(25,20,45,.55)"; ctx.lineWidth = 5;
-    ctx.fillStyle = "rgba(196, 160, 118, 0.78)";
-    for (let x = 986; x < 1272; x += 34) { ctx.fillRect(x, 452, 20, 62); ctx.strokeRect(x, 452, 20, 62); }
-    ctx.beginPath(); ctx.moveTo(980, 470); ctx.lineTo(1274, 470); ctx.stroke();
-    roundedRect(ctx, 906, 462, 56, 50, 8); strokeFill(ctx, "#c0705f", "rgba(25,20,45,.55)", 5);
-    ctx.beginPath(); ctx.arc(934, 458, 15, Math.PI, 0); ctx.strokeStyle = "rgba(25,20,45,.55)"; ctx.stroke();
+    tree(ctx, 1206, 500, 1.18, "#62b684", "#438f72", "#a9dd98");
+    if (this.model.level.towers) return;
+    for (let x = 960; x < 1290; x += 34) shape(ctx, [[x, 462], [x + 11, 450], [x + 22, 462], [x + 22, 516], [x, 516]], "#eadfca", 1.5);
+    slab(ctx, 954, 474, 340, 9, "#eadfca", 3, 1.5); slab(ctx, 954, 496, 340, 9, "#eadfca", 3, 1.5);
   }
 
   drawParkScene(ctx) {
-    this.drawOutdoorBase(ctx, "#79c8ea", "#f3d6bd", "#67ad68");
-    for (const x of [70, 315, 790, 1035]) {
-      ctx.fillStyle = "#6f4a3f"; ctx.fillRect(x + 38, 245, 27, 240);
-      ctx.fillStyle = x % 2 ? "#5ce1bd" : "#438d67"; ctx.beginPath(); ctx.arc(x + 50, 205, 92, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
-    ctx.fillStyle = "#d8bd8b"; ctx.beginPath(); ctx.moveTo(350, 586); ctx.quadraticCurveTo(610, 440, 990, 586); ctx.closePath(); ctx.fill();
+    const view = this.sceneView(), fort = Boolean(this.model.level.towers);
+    this.drawOutdoorBase(ctx, { skyStops: [[0, "#5fb4e6"], [0.55, "#bfe0ea"], [1, "#fde3c4"]], sunAt: [610, 116, "255, 232, 176"], spots: [[250, 108, 0.8], [840, 96, 0.95], [1180, 168, 0.6]], far: ["#b4d6cf", "#98c9b0"], near: ["#8cc99a", "#66b283"], lawn: ["#92cd78", "#57a66c", "#33795f"] });
+    // Miasto za drzewami, prawie w kolorze nieba.
+    ctx.fillStyle = "rgba(140, 168, 200, .42)"; for (let i = Math.floor(view.x / 58); i * 58 < view.x + view.w; i += 1) { const h = 46 + (i * i * 19 & 63); ctx.fillRect(i * 58, 414 - h, 46, h + 20); }
+    hills(ctx, view, 456, 42, 104, 1.1, "#8cc99a", "#66b283");
+    tree(ctx, 118, 516, 1.2, "#59b084", "#38886c", "#a2dc92"); tree(ctx, 372, 498, 0.86, "#8cc36a", "#5f9a5c", "#cfe794"); tree(ctx, 842, 500, 0.9, "#59b084", "#38886c", "#a2dc92"); tree(ctx, 1110, 508, 1.14, "#8cbf74", "#649c66", "#cbe49c");
+    ctx.fillStyle = linear(ctx, 0, 490, 0, 640, [[0, "#ecd7a8"], [1, "#c69f78"]]); ctx.beginPath(); ctx.moveTo(652, 490); ctx.quadraticCurveTo(560, 520, 330, view.bottom); ctx.lineTo(1010, view.bottom); ctx.quadraticCurveTo(790, 530, 676, 490); ctx.closePath(); ctx.fill();
     // A solid-looking bench behind a fort reads as one of its blocks.
-    if (!this.model.level.towers) { roundedRect(ctx, 860, 426, 210, 65, 9); strokeFill(ctx, "#9b684d", PALETTE.ink, 6); }
-    if (!this.model.level.towers) { ctx.fillStyle = "rgba(25,20,45,.6)"; ctx.font = "900 28px system-ui, sans-serif"; ctx.fillText("PARK · GOŁĘBIE URZĘDUJĄ", 55, 65); }
+    if (!fort) {
+      softShadow(ctx, 962, 534, 118, 9);
+      for (const x of [884, 1026]) stroke(ctx, [[x, 532], [x, 446]], "#6d5a76", 7);
+      for (const y of [446, 464, 494]) slab(ctx, 866, y, 180, 13, "#c08a68", 5, 2);
+    }
+    stroke(ctx, [[494, 520], [494, 330]], "#665a7c", 6); glow(ctx, 494, 318, 60, "255, 236, 176", 0.5); slab(ctx, 482, 300, 24, 32, "#ffeec0", 7, 2); shape(ctx, [[476, 302], [494, 286], [512, 302]], "#665a7c", 1.5);
+    strip(ctx, view, 572, view.bottom, [[0, "rgba(51, 121, 95, 0)"], [0.4, "rgba(44, 106, 88, .6)"], [1, "rgba(32, 82, 78, .85)"]]);
+    grass(ctx, view, 576, "rgba(170, 224, 140, .42)");
   }
 
   drawLakeScene(ctx) {
-    this.drawOutdoorBase(ctx, "#5bc6e8", "#d6f4e1", "#73ba78");
-    ctx.fillStyle = "#ae865b"; ctx.fillRect(-this.viewport.offsetX, 510, 515 + this.viewport.offsetX, 76);
-    ctx.strokeStyle = "#6d4d44"; ctx.lineWidth = 7;
-    for (let x = 20; x < 500; x += 65) { ctx.beginPath(); ctx.moveTo(x, 510); ctx.lineTo(x, 586); ctx.stroke(); }
-    ctx.fillStyle = "#4bbbd0"; ctx.fillRect(515, 515, 765 + this.viewport.offsetX, 71);
-    this.sceneBand(ctx, 586, 54 + this.viewport.bleedY, "#327a91");
-    for (let i = 0; i < 9; i += 1) {
-      const y = 530 + i % 3 * 17;
-      ctx.strokeStyle = i % 2 ? "rgba(255,245,217,.6)" : "rgba(25,20,45,.2)";
-      ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(535 + i * 73, y); ctx.quadraticCurveTo(560 + i * 73, y - 8, 590 + i * 73, y); ctx.stroke();
-    }
+    const view = this.sceneView();
+    this.drawOutdoorBase(ctx, { skyStops: [[0, "#48b2e2"], [0.58, "#a9e0ec"], [1, "#fbf2d2"]], sunAt: [980, 112, "255, 240, 180"], spots: [[190, 116, 0.9], [610, 150, 0.66], [1190, 120, 0.8]], far: ["#a4d2dc", "#8bc7c4"], near: ["#82c7a4", "#5cb08c"], lawn: ["#86cb86", "#4fa67a", "#2f7d67"] });
+    for (const [x, size] of [[560, 0.5], [610, 0.62], [1080, 0.56], [1146, 0.7], [1236, 0.6]]) tree(ctx, x, 494, size, "#5cab84", "#3f8a70", "#96cf98");
+    water(ctx, view, 500, view.bottom, "#79d0dc", "#2a7f9f", "255, 255, 245", 980);
+    // Brzeg i pomost stoją po stronie procy.
+    ctx.fillStyle = linear(ctx, 0, 484, 0, 640, [[0, "#86cb86"], [1, "#3b8a70"]]); ctx.beginPath(); ctx.moveTo(view.x, 486); ctx.lineTo(300, 484); ctx.quadraticCurveTo(420, 492, 470, 514); ctx.lineTo(view.x, 540); ctx.closePath(); ctx.fill();
+    const pier = { ...view, w: 515 - view.x };
+    for (const x of [70, 230, 390, 492]) slab(ctx, x, 560, 18, view.bottom - 556, "#7d5a60", 4, 2);
+    ctx.save(); ctx.beginPath(); ctx.rect(view.x, 510, 515 - view.x, 78); ctx.clip(); planks(ctx, pier, 510, 588, "#d9ae80", "#a4745f"); ctx.restore();
+    slab(ctx, view.x, 580, 519 - view.x, 13, "#8d6257", 3, 2);
     this.drawLakeCorner(ctx);
-    if (!this.model.level.towers) { ctx.fillStyle = "rgba(25,20,45,.6)"; ctx.font = "900 28px system-ui, sans-serif"; ctx.fillText("JEZIORO · RATOWNIK: KACZKA", 55, 65); }
   }
 
-  // Koniec jeziora: przywiązana łódka i trzciny. Woda ciągnęła się przez pół
-  // ekranu bez jednego punktu zaczepienia dla oka.
+  // Koniec jeziora: przywiązana łódka i trzciny. Łódka stoi w pustym środku
+  // jeziora, nie przy prawej krawędzi: tam siada kaczka-cel.
   drawLakeCorner(ctx) {
-    ctx.strokeStyle = "rgba(25,20,45,.55)"; ctx.lineWidth = 6;
-    ctx.fillStyle = "#b9835d";
-    // Łódka stoi w pustym środku jeziora, nie przy prawej krawędzi: tam siada
-    // kaczka-cel i pierwsza wersja schowała łódkę za nią.
-    ctx.beginPath();
-    ctx.moveTo(646, 494); ctx.lineTo(844, 494); ctx.lineTo(810, 540); ctx.lineTo(680, 540); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(670, 508); ctx.lineTo(820, 508); ctx.stroke();
-    ctx.fillStyle = "#e9c18e"; ctx.fillRect(728, 470, 34, 26); ctx.strokeRect(728, 470, 34, 26);
-    ctx.beginPath(); ctx.moveTo(828, 496); ctx.lineTo(892, 462); ctx.stroke();
-    ctx.strokeStyle = "rgba(47, 125, 103, 0.9)"; ctx.lineWidth = 7;
-    for (const [x, h] of [[1198, 74], [1218, 96], [1240, 62], [1260, 86]]) {
-      ctx.beginPath(); ctx.moveTo(x, 528); ctx.quadraticCurveTo(x + 10, 528 - h / 2, x + 4, 528 - h); ctx.stroke();
+    if (!this.model.level.towers) {
+      // Lifted clear of the pond the hero skips across.
+      ctx.save(); ctx.translate(0, -30);
+      ctx.fillStyle = "rgba(24, 60, 92, .3)"; ctx.beginPath(); ctx.ellipse(746, 543, 112, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(638, 494); ctx.quadraticCurveTo(746, 512, 854, 490); ctx.quadraticCurveTo(836, 540, 796, 544); ctx.lineTo(692, 544); ctx.quadraticCurveTo(652, 538, 638, 494); ctx.closePath();
+      ctx.fillStyle = "#c98f6c"; ctx.fill(); volume(ctx, 490, 54); ctx.strokeStyle = EDGE; ctx.lineWidth = 2.5; ctx.stroke();
+      stroke(ctx, [[654, 512], [746, 524], [840, 509]], "rgba(255, 240, 210, .6)", 5); stroke(ctx, [[790, 512], [892, 466]], "#a87a60", 6);
+      ctx.restore();
+    }
+    for (const [x, h] of [[1192, 74], [1212, 98], [1232, 66], [1252, 90], [534, 58], [548, 78]]) {
+      ctx.strokeStyle = "#4b9a78"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, 540); ctx.quadraticCurveTo(x + 9, 540 - h / 2, x + 4, 540 - h); ctx.stroke();
+      slab(ctx, x, 540 - h - 20, 9, 24, "#96664f", 4, 1.5);
     }
   }
 
@@ -910,7 +926,7 @@ export class GameRenderer {
     ctx.fill();
     ctx.fillStyle = PALETTE.ink;
     ctx.font = "900 10px system-ui, sans-serif";
-    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "SILENCE" : "SNOOZE", 0, 36);
+    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "CISZA" : "DRZEMKA", 0, 36);
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 7;
     ctx.beginPath();
@@ -923,7 +939,7 @@ export class GameRenderer {
     if (this.model.phase !== GamePhase.SUCCEEDED) {
       ctx.fillStyle = PALETTE.cream;
       ctx.font = "900 12px system-ui, sans-serif";
-      ctx.fillText("HIT ME", 0, 79);
+      ctx.fillText("TRAF MNIE", 0, 79);
     }
     ctx.restore();
   }
@@ -975,7 +991,7 @@ export class GameRenderer {
     ctx.fillStyle = PALETTE.ink;
     ctx.font = "900 10px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "HUMAN MODE" : "NO TALK", -4, 36);
+    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "DZIEŃ DOBRY" : "CICHO", -4, 36);
     ctx.restore();
   }
 
@@ -1014,7 +1030,7 @@ export class GameRenderer {
     ctx.fillStyle = PALETTE.cream;
     ctx.font = "900 11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "REUNITED" : "SOLO TOUR", 0, -61);
+    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "RAZEM!" : "SOLO", 0, -61);
     ctx.restore();
   }
 
@@ -1043,7 +1059,7 @@ export class GameRenderer {
     ctx.fillStyle = PALETTE.ink;
     ctx.font = "900 10px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "BATTERY?" : "LOST", 0, 69);
+    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "BATERIE?" : "ZGUBA", 0, 69);
     ctx.restore();
   }
 
@@ -1092,7 +1108,7 @@ export class GameRenderer {
     ctx.fillStyle = PALETTE.cream;
     ctx.font = "900 11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(angry ? "BURN MODE" : "CRUNCH OK", 0, 43);
+    ctx.fillText(angry ? "PALI SIĘ!" : "CHRUP OK", 0, 43);
     ctx.restore();
   }
 
@@ -1117,7 +1133,7 @@ export class GameRenderer {
     ctx.beginPath(); ctx.moveTo(-42, 10); ctx.quadraticCurveTo(0, 82, 42, 10); ctx.quadraticCurveTo(0, 43, -42, 10); ctx.fillStyle = PALETTE.cream; ctx.fill(); ctx.stroke();
     roundedRect(ctx, -51, 45, 102, 80, 24); strokeFill(ctx, PALETTE.violet, PALETTE.ink, 7);
     ctx.fillStyle = PALETTE.gold; ctx.font = "900 11px system-ui, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "SZEF OGRODU" : "DO URATOWANIA", 0, 91);
+    ctx.fillText(this.model.phase === GamePhase.SUCCEEDED ? "WOLNY!" : "RATUNKU", 0, 91);
     ctx.restore();
   }
 
@@ -1171,7 +1187,7 @@ export class GameRenderer {
     ctx.beginPath(); ctx.moveTo(10, -65); ctx.lineTo(65, -64); ctx.lineTo(45, -104); ctx.closePath(); strokeFill(ctx, PALETTE.ink, PALETTE.ink, 4);
     ctx.fillStyle = PALETTE.coral; ctx.beginPath(); ctx.moveTo(43, -98); ctx.quadraticCurveTo(77, -111, 82, -79); ctx.quadraticCurveTo(62, -87, 43, -77); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = PALETTE.cream; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 78, 64, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
-    ctx.fillStyle = PALETTE.cream; ctx.font = "900 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("KAPITAN KWAK", 0, 34);
+    ctx.fillStyle = PALETTE.cream; ctx.font = "900 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("KPT. KWAK", 0, 34);
     ctx.restore();
   }
 

@@ -1,13 +1,16 @@
-import { GameModel, GameMode, GamePhase, LEVELS, modifierName } from "./game.js?v=0.53.0";
-import { GameRenderer } from "./render.js?v=0.53.0";
-import { GameAudio } from "./audio.js?v=0.53.0";
-import { FaceStudio } from "./face-studio.js?v=0.53.0";
-import { CHARACTER_UNLOCKS, PROGRESS_KEY, TOKEN_SCORE_STEP, characterLock, countMastered, countStars, isMastered, readProgress, hintOffer, purchaseHint, recordStreak, rewardSuccess, medalText } from "./progress.js?v=0.53.0";
-import { STREAK_MAX_SHOTS, STREAK_MIN_POOL, canStartStreak, clearStreakMission, createStreakRun, drawStreakMission, spendStreakShot, streakSummary } from "./streak.js?v=0.53.0";
-import { CHAPTERS } from "./levels.js?v=0.53.0";
-import { settledAim, trimAimTrail } from "./aim-settle.js?v=0.53.0";
-import { RENDER_MAX_PIXELS, nextPixelBudget, overlayInset } from "./viewport.js?v=0.53.0";
-import { approachTimeFeel, armTimeFeel, createTimeFeel, punchTimeFeel, timeScale } from "./time-feel.js?v=0.53.0";
+import { GameModel, GameMode, GamePhase, LEVELS, modifierName } from "./game.js?v=0.54.0";
+import { GameRenderer } from "./render.js?v=0.54.0";
+import { GameAudio } from "./audio.js?v=0.54.0";
+import { FaceStudio } from "./face-studio.js?v=0.54.0";
+import { CHARACTER_UNLOCKS, PROGRESS_KEY, TOKEN_SCORE_STEP, characterLock, countMastered, countStars, isMastered, readProgress, hintOffer, purchaseHint, recordStreak, rewardSuccess, medalText } from "./progress.js?v=0.54.0";
+import { STREAK_MAX_SHOTS, STREAK_MIN_POOL, canStartStreak, createStreakRun, drawStreakMission, landStreakShot, spendStreakShot, streakSummary } from "./streak.js?v=0.54.0";
+import { CHALLENGE_TRIES, DAILY_KEY, challengeGrid, challengeHash, challengeLevel, challengeScore, closeTry, createDaily, createDuel, dayNumber, liveDays, openTry, parseChallenge, readDaily, recordDaily, triesText } from "./challenge.js?v=0.54.0";
+import { readSettings, saveSettings } from "./settings.js?v=0.54.0";
+import { shareResult } from "./share-card.js?v=0.54.0";
+import { CHAPTERS } from "./levels.js?v=0.54.0";
+import { settledAim, trimAimTrail } from "./aim-settle.js?v=0.54.0";
+import { RENDER_MAX_PIXELS, nextPixelBudget, overlayInset } from "./viewport.js?v=0.54.0";
+import { approachTimeFeel, armTimeFeel, createTimeFeel, punchTimeFeel, timeScale } from "./time-feel.js?v=0.54.0";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -40,6 +43,10 @@ const elements = {
   whatIfButton: $("#whatIfButton"),
   againButton: $("#againButton"),
   streakHud: $("#streakHud"),
+  streakLabel: $("#streakLabel"),
+  dailyButton: $("#dailyButton"),
+  startDaily: $("#startDaily"),
+  shareButton: $("#shareButton"),
   streakCount: $("#streakCount"),
   streakShots: $("#streakShots"),
   streakQuit: $("#streakQuit"),
@@ -110,7 +117,7 @@ let progress = loadProgress();
 let highestUnlockedLevel = progress.highestUnlockedLevel;
 let mapChapterIndex = 0;
 let lastReward = null;
-const FULLSCREEN_TIP_KEY = "slingtoon-fullscreen-tip-0.53.0";
+const FULLSCREEN_TIP_KEY = "slingtoon-fullscreen-tip-0.54.0";
 
 function loadProgress() {
   try {
@@ -127,27 +134,52 @@ function saveProgress() {
   }
 }
 
-// Seria runs beside the campaign, never through it: a run never awards medals,
-// points or unlocks, so a record chased here cannot inflate campaign progress.
+// Seria and the challenges run beside the campaign, never through it: a run
+// never awards medals, points or unlocks, so a record chased here cannot
+// inflate campaign progress.
 let streakRun = null;
 let streakResult = null;
+let challenge = null;
+let challengeResult = null;
+// What the run does when its short pause ends: "retry", "next" or "end".
+let runStep = null;
+// Missions beaten with the first shot, one after another.
+let hotStreak = 0;
 
-function inStreak() {
-  return Boolean(streakRun) && !streakRun.over;
+const settings = readSettings(() => window.localStorage);
+let daily = readDaily({ getItem: (key) => window.localStorage.getItem(key) });
+
+function saveDaily() {
+  try {
+    window.localStorage.setItem(DAILY_KEY, JSON.stringify(daily));
+  } catch {
+    // Without storage the challenge still plays; only the run of days is lost.
+  }
+}
+
+function inRun() {
+  return Boolean(streakRun || challenge);
 }
 
 function updateStreakHud() {
-  elements.streakHud.hidden = !inStreak();
-  if (!inStreak()) return;
-  elements.streakCount.textContent = String(streakRun.cleared);
-  // Dots, not a number: the budget has to be readable in the corner of an eye
-  // mid-shot, and the count is small enough to read as a shape.
-  elements.streakShots.textContent = "●".repeat(streakRun.shots) + "○".repeat(Math.max(0, STREAK_MAX_SHOTS - streakRun.shots));
-  elements.streakShots.title = `Zostało strzałów: ${streakRun.shots}`;
+  elements.streakHud.hidden = !inRun();
+  if (streakRun) {
+    elements.streakLabel.textContent = "SERIA";
+    elements.streakCount.textContent = String(streakRun.cleared);
+    // Dots, not a number: the budget has to be readable in the corner of an eye
+    // mid-shot, and the count is small enough to read as a shape.
+    elements.streakShots.textContent = "●".repeat(streakRun.shots) + "○".repeat(Math.max(0, STREAK_MAX_SHOTS - streakRun.shots));
+    elements.streakShots.title = `Zostało strzałów: ${streakRun.shots}`;
+  } else if (challenge) {
+    const left = CHALLENGE_TRIES - challenge.tries - (challenge.open ? 1 : 0);
+    elements.streakLabel.textContent = challenge.kind === "daily" ? `DZIEŃ ${challenge.day}` : "POJEDYNEK";
+    elements.streakCount.textContent = `${Math.min(challenge.index + 1, challenge.levels.length)}/${challenge.levels.length}`;
+    elements.streakShots.textContent = "●".repeat(left) + "○".repeat(CHALLENGE_TRIES - left);
+    elements.streakShots.title = `Zostało prób na tę misję: ${left}`;
+  }
 }
 
-function nextStreakMission() {
-  const level = drawStreakMission(streakRun);
+function playRunLevel(level) {
   currentLevelIndex = LEVELS.indexOf(level);
   hideResult();
   model.setLevel(level);
@@ -155,15 +187,83 @@ function nextStreakMission() {
   updateMissionUi();
 }
 
+function nextStreakMission() {
+  playRunLevel(drawStreakMission(streakRun));
+}
+
+// Back to where the campaign was left, so a run costs nothing.
+function returnToCampaign() {
+  currentLevelIndex = Math.max(0, LEVELS.findIndex((level) => level.id === progress.resumeLevelId));
+  model.setLevel(LEVELS[currentLevelIndex]);
+}
+
+// The one place a run moves on. It is reached from the pause timer and from
+// every control that can cut the pause short, so no path can leave a run stuck.
+function advanceRun() {
+  const step = runStep;
+  runStep = null;
+  clearTimeout(resultTimer);
+  if (step === "retry") model.resetLevel(false);
+  else if (step === "end") { if (streakRun) endStreak(); else endChallenge(); }
+  else if (step === "next") { if (streakRun) nextStreakMission(); else playRunLevel(challengeLevel(challenge)); }
+  updateUi();
+}
+
+function scheduleRunStep(step, delay) {
+  runStep = step;
+  updateStreakHud();
+  clearTimeout(resultTimer);
+  resultTimer = window.setTimeout(advanceRun, delay);
+}
+
+function startChallenge(run) {
+  streakRun = null;
+  streakResult = null;
+  challengeResult = null;
+  runStep = null;
+  lastReward = null;
+  challenge = run;
+  if (elements.missions.open) elements.missions.close();
+  playRunLevel(challengeLevel(run));
+  const goal = run.target ? ` Do pobicia: ${triesText(run.target)}.` : "";
+  showToast(run.kind === "daily"
+    ? `Wyzwanie dnia ${run.day}: trzy misje, te same dla wszystkich.${goal}`
+    : `Pojedynek: misja ${challengeLevel(run).number}.${goal || " Im mniej prób, tym lepiej."}`);
+  elements.canvas.focus({ preventScroll: true });
+  updateUi();
+}
+
+function startDaily() {
+  if (inRun() || [GamePhase.AIMING, GamePhase.FLYING].includes(model.phase)) return;
+  startChallenge(createDaily(dayNumber(), LEVELS));
+}
+
+function endChallenge(quit = false) {
+  const run = challenge;
+  if (!run) return;
+  challenge = null;
+  runStep = null;
+  const counted = !quit && run.kind === "daily" && [0, 1].includes(dayNumber() - run.day) && recordDaily(daily, run.day, run.results);
+  if (counted) saveDaily();
+  updateStreakHud();
+  returnToCampaign();
+  if (!quit) {
+    challengeResult = { ...run, score: challengeScore(run), counted, days: liveDays(daily, dayNumber()) };
+    showChallengeResult();
+  } else showToast("Wyzwanie przerwane. Możesz zacząć je od nowa.");
+  updateUi();
+}
+
 function startStreak() {
   streakResult = null;
+  challengeResult = null;
   const gate = canStartStreak(progress, LEVELS);
   if (!gate.ok) {
     showToast(`Ukończ jeszcze ${gate.missing} ${gate.missing === 1 ? "misję" : "misje"}, żeby odblokować Serię.`, true);
     return;
   }
   streakRun = createStreakRun(progress, LEVELS, Math.random);
-  streakResult = null;
+  runStep = null;
   lastReward = null;
   elements.missions.close();
   nextStreakMission();
@@ -179,11 +279,9 @@ function endStreak(quit = false) {
   saveProgress();
   streakResult = { cleared, best, record, quit };
   streakRun = null;
+  runStep = null;
   updateStreakHud();
-  // Back to where the campaign was left, so quitting a run costs nothing.
-  const resume = LEVELS.findIndex((level) => level.id === progress.resumeLevelId);
-  currentLevelIndex = Math.max(0, resume);
-  model.setLevel(LEVELS[currentLevelIndex]);
+  returnToCampaign();
   showStreakResult();
   updateUi();
 }
@@ -192,6 +290,8 @@ function scoreSuccess() {
   const starsBefore = countStars(progress, LEVELS);
   lastReward = rewardSuccess(progress, { id: model.level.id, attempts: model.attempts, star: model.collectedStar, mode: model.mode, hintStage: model.hintStage, modifier: model.modifier, ...(model.level.towers ? { shotsUsed: model.shotsPerRound - model.sparedShots, sparedShots: model.sparedShots, fortScore: model.towerScore, fortStars: model.towerStars } : {}) });
   if (announceUnlocks(starsBefore)) refreshCharacters();
+  hotStreak = lastReward.precision ? hotStreak + 1 : 0;
+  if (hotStreak > 1) renderer.cheer(`×${hotStreak} ZA PIERWSZYM RAZEM!`);
 }
 
 function requestHint() {
@@ -438,8 +538,21 @@ model.onEvent = (event) => {
   if (event.type === "success") punchTimeFeel(timeFeel, 460);
 
   if (["reset", "mode", "launch", "what-if"].includes(event.type)) hideResult();
-  if (event.type === "launch" && inStreak()) {
-    spendStreakShot(streakRun);
+  if (event.type === "launch") {
+    // A new shot is an answer to whatever result was on the screen.
+    streakResult = null;
+    challengeResult = null;
+    if (streakRun) spendStreakShot(streakRun);
+    if (challenge) openTry(challenge);
+    if (inRun()) updateStreakHud();
+  }
+  // Restarting cannot dodge the bill of a run: a shot in the air closes as a
+  // miss, a mission already won is not won twice, and an empty budget ends it.
+  if (inRun() && (event.type === "reset" || event.type === "mode")) {
+    if (challenge?.open) runStep = closeTry(challenge, false);
+    else if (streakRun?.over && runStep !== "next") runStep = "end";
+    if (runStep === "retry") runStep = null;
+    if (runStep) { advanceRun(); return; }
     updateStreakHud();
   }
   if ((event.type === "reset" && event.resetAttempts) || event.type === "mode") {
@@ -457,24 +570,24 @@ model.onEvent = (event) => {
     if (hint) showToast(`Darmowa wskazówka: ${hint.text}`);
   }
   if (event.type === "hint") {
-    progress.hints[model.level.id] = Math.max(progress.hints[model.level.id] ?? 0, model.hintStage);
+    if (!challenge) progress.hints[model.level.id] = Math.max(progress.hints[model.level.id] ?? 0, model.hintStage);
     saveProgress();
   }
-  if (event.type === "next-shot") showToast(event.left === 1 ? "Wieża jeszcze stoi. Ostatni strzał — bez presji." : `Wieża jeszcze stoi. Strzał ${event.shot} z ${event.of}.`);
+  // The fort still stands and the budget is empty. A leaning tower gets a moment
+  // to fall on its own before the run is closed.
+  if (event.type === "next-shot" && streakRun?.over) scheduleRunStep("end", 900);
+  else if (event.type === "next-shot") showToast(event.left === 1 ? "Wieża jeszcze stoi. Ostatni strzał — bez presji." : `Wieża jeszcze stoi. Strzał ${event.shot} z ${event.of}.`);
   if (event.type === "hint-layout-reset") showToast("Pełna trasa przywraca poduszkę na pozycję startową.");
   if (event.type === "reset" && model.hintStage === 3 && model.mode === GameMode.ONE_MOVE) model.moveUsed = true;
-  if ((event.type === "success" || event.type === "failure") && streakRun) {
+  if ((event.type === "success" || event.type === "failure") && inRun()) {
     // A run neither scores nor unlocks: the campaign record stays something you
     // earned in the campaign. The run only moves its own budget.
-    if (event.type === "success") clearStreakMission(streakRun);
-    updateStreakHud();
-    clearTimeout(resultTimer);
-    resultTimer = window.setTimeout(() => {
-      if (streakRun?.over) endStreak();
-      else if (event.type === "success") nextStreakMission();
-      else model.resetLevel(false);
-      updateUi();
-    }, event.type === "success" ? 720 : 520);
+    const won = event.type === "success";
+    let step;
+    if (challenge) step = closeTry(challenge, won);
+    else if (won) { landStreakShot(streakRun); step = "next"; }
+    else step = streakRun.over ? "end" : "retry";
+    scheduleRunStep(step, won ? 900 : step === "retry" ? 520 : 900);
     updateUi();
     return;
   }
@@ -564,7 +677,7 @@ function updateMissionUi() {
 }
 
 function updateLevelNavigation() {
-  const controlsEnabled = model.phase !== GamePhase.FLYING && model.phase !== GamePhase.AIMING;
+  const controlsEnabled = !inRun() && model.phase !== GamePhase.FLYING && model.phase !== GamePhase.AIMING;
   const isLastLevel = currentLevelIndex >= LEVELS.length - 1;
   const nextLevelLocked = currentLevelIndex >= highestUnlockedLevel;
   elements.previousLevel.disabled = !controlsEnabled || currentLevelIndex === 0;
@@ -578,8 +691,9 @@ function updateLevelNavigation() {
 }
 
 function setLevelIndex(index) {
-  if (inStreak()) return false; // The run picks the missions; the arrows do not.
+  if (inRun()) return false; // The run picks the missions; the arrows do not.
   streakResult = null;
+  challengeResult = null;
   const nextIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
   if (nextIndex > highestUnlockedLevel || nextIndex === currentLevelIndex) return false;
   currentLevelIndex = nextIndex;
@@ -598,7 +712,7 @@ function showResetConfirm(asking) {
 }
 
 function wipeProgress() {
-  for (const key of [PROGRESS_KEY, "slingtoon-progress-v2", "slingtoon-progress-v1"]) {
+  for (const key of [PROGRESS_KEY, DAILY_KEY, "slingtoon-progress-v2", "slingtoon-progress-v1"]) {
     try {
       window.localStorage.removeItem(key);
     } catch {
@@ -607,6 +721,11 @@ function wipeProgress() {
   }
   streakRun = null;
   streakResult = null;
+  challenge = null;
+  challengeResult = null;
+  runStep = null;
+  hotStreak = 0;
+  daily = readDaily({ getItem: () => null });
   updateStreakHud();
   progress = readProgress({ getItem: () => null }, LEVELS);
   highestUnlockedLevel = 0;
@@ -626,6 +745,7 @@ function wipeProgress() {
 
 function openMissionMap() {
   if ([GamePhase.AIMING, GamePhase.FLYING].includes(model.phase)) return;
+  if (inRun()) { showToast("Najpierw dokończ bieg albo wybierz „Zakończ”."); return; }
   showResetConfirm(false);
   mapChapterIndex = Math.floor(currentLevelIndex / 8);
   elements.chapterSelect.replaceChildren();
@@ -650,6 +770,7 @@ function openMissionMap() {
   elements.streakNote.textContent = gate.ok
     ? `Seria: losowe ukończone misje pod rząd, wspólny budżet strzałów na cały bieg — trafienie zwraca dwa. Rekord: ${progress.bestStreak ?? 0}. Bieg nie zmienia postępu kampanii.`
     : `Seria odblokuje się po ukończeniu ${STREAK_MIN_POOL} misji (zostało ${gate.missing}).`;
+  updateDailyUi();
   const resume = LEVELS.find((level) => level.id === progress.resumeLevelId) ?? LEVELS[highestUnlockedLevel];
   elements.resumeMission.textContent = `KONTYNUUJ · MISJA ${resume.number} →`;
   renderMissionChapter();
@@ -700,6 +821,7 @@ function beginPointer(event) {
   if (!elements.faceStudio.hidden || !elements.fullscreenGuide.hidden || elements.missions.open) return;
   // A tap in flight: the hero power on a fort, FIK everywhere else.
   if (model.phase === GamePhase.FLYING) { if (model.level.towers) model.usePower(); else model.useAirMove(); return; }
+  if (runStep && runStep !== "retry") return; // The run is about to move on by itself.
   if (model.phase === GamePhase.FAILED) model.resetLevel(false);
   if (activePointer !== null) return;
 
@@ -772,7 +894,73 @@ function showStreakResult() {
   elements.resultReward.hidden = false;
   elements.resultReward.textContent = `⚡ Rekord: ${best} · bieg nie zmienia postępu kampanii`;
   elements.whatIfButton.hidden = true;
+  elements.shareButton.hidden = cleared === 0;
   elements.againButton.textContent = "⚡ JESZCZE JEDNA SERIA";
+}
+
+function showChallengeResult() {
+  const { kind, day, score, target, results, counted, days, levels } = challengeResult;
+  const beaten = target !== null && score < target;
+  const cleared = results.filter((tries) => tries <= CHALLENGE_TRIES).length;
+  elements.resultPanel.hidden = false;
+  elements.resultPanel.classList.toggle("is-success", cleared > 0);
+  elements.resultPanel.classList.toggle("is-failure", cleared === 0);
+  elements.resultTag.textContent = kind === "daily" ? `WYZWANIE DNIA ${day}` : `POJEDYNEK · MISJA ${levels[0].number}`;
+  elements.resultTitle.textContent = cleared === 0 ? "Budziki górą. Tym razem." : `${triesText(score)}${kind === "daily" ? " na trzy misje" : ""}`;
+  elements.resultSpeech.textContent = target !== null
+    ? beaten ? `Wynik znajomego (${target}) pobity. Czas mu o tym powiedzieć.` : score === target ? `Remis: oboje po ${target}. Tak tego zostawić nie można.` : `Znajomy ma ${target}. Rewanż jest za darmo.`
+    : kind === "daily" ? counted ? days > 1 ? `To już ${days}. dzień z rzędu. Jutro nowe misje.` : "Pierwszy dzień z rzędu. Jutro nowe misje." : "Trening: liczy się pierwszy wynik dnia."
+      : "Wyślij link i sprawdź, kto celuje lepiej.";
+  elements.resultReward.hidden = false;
+  elements.resultReward.textContent = challengeGrid(results);
+  elements.whatIfButton.hidden = false;
+  elements.whatIfButton.textContent = "↻ REWANŻ";
+  elements.shareButton.hidden = false;
+  elements.againButton.textContent = "PRZYGODA →";
+}
+
+// The daily challenge states its own news: waiting, or already done.
+function updateDailyUi() {
+  const today = dayNumber(), done = daily.lastDay === today, days = liveDays(daily, today);
+  elements.startDaily.textContent = done ? "☀ DZIEŃ ✓" : "☀ WYZWANIE DNIA";
+  elements.dailyButton.classList.toggle("is-waiting", !done);
+  elements.dailyButton.disabled = inRun() || [GamePhase.AIMING, GamePhase.FLYING].includes(model.phase);
+  elements.dailyButton.title = `Wyzwanie dnia ${today}: trzy misje, te same dla wszystkich${done ? " · dziś zaliczone" : ""}${days > 0 ? ` · dni z rzędu: ${days}` : ""}`;
+}
+
+// What the share button sends depends on what is on the panel.
+function sharePayload() {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  if (challengeResult) {
+    const { kind, day, levels, score, results } = challengeResult;
+    return {
+      title: kind === "daily" ? `WYZWANIE DNIA ${day}` : levels[0].name,
+      score: triesText(score),
+      text: `SlingToon · ${kind === "daily" ? `wyzwanie dnia ${day}` : `misja ${levels[0].number}`}: ${triesText(score)}\n${challengeGrid(results)}\nPrzebijesz?`,
+      url: base + challengeHash({ kind, day, level: levels[0], score }),
+    };
+  }
+  if (streakResult) return {
+    title: "SERIA", score: `${streakResult.cleared} pod rząd`,
+    text: `SlingToon · Seria: ${streakResult.cleared} pod rząd na jednym budżecie strzałów. Przebijesz?`, url: base,
+  };
+  const score = Math.min(Math.max(1, model.attempts), CHALLENGE_TRIES);
+  return {
+    title: model.level.name, score: model.attempts === 1 ? "Za pierwszym razem!" : triesText(model.attempts),
+    text: `SlingToon · misja ${model.level.number} „${model.level.name}”: ${triesText(model.attempts)}. Przebijesz?`,
+    url: base + challengeHash({ kind: "duel", level: model.level, score }),
+  };
+}
+
+async function shareCurrentResult() {
+  elements.shareButton.disabled = true;
+  try {
+    const outcome = await shareResult(sharePayload(), renderer);
+    if (outcome === "copied") showToast("Wynik i link skopiowane. Wklej je znajomemu.");
+    else if (outcome === "failed") showToast("Przeglądarka nie pozwoliła udostępnić wyniku.", true);
+  } finally {
+    elements.shareButton.disabled = false;
+  }
 }
 
 // 12 500, not 12500: a scoreboard number reads in groups of three.
@@ -781,7 +969,6 @@ function formatPoints(points) {
 }
 
 function showResult() {
-  if (streakResult && !streakRun) { showStreakResult(); return; }
   const success = model.phase === GamePhase.SUCCEEDED;
   const result = model.level.result;
   elements.resultPanel.hidden = false;
@@ -801,6 +988,7 @@ function showResult() {
     elements.resultReward.textContent = (lastReward.gained > 0
       ? `★ +${lastReward.gained} Punktów Sprytu${tokenText}`
       : `★ ${lastReward.score} · rekord tego poziomu już zapisany`) + `\n${medalText(progress.medals[model.level.id])}`;
+    if (hotStreak > 1) elements.resultReward.textContent = `🔥 Za pierwszym razem: ${hotStreak} z rzędu\n${elements.resultReward.textContent}`;
     // A fort also has its own score and one to three stars, like a scoreboard.
     if (lastReward.fortScore !== null && lastReward.fortScore !== undefined) {
       const stars = "★".repeat(lastReward.fortStars) + "☆".repeat(3 - lastReward.fortStars);
@@ -809,8 +997,9 @@ function showResult() {
   }
   // A round on a tower is several shots against a fort that changes, so a
   // single-shot replay with a twist has nothing honest to replay.
+  elements.shareButton.hidden = !success;
   elements.whatIfButton.hidden = Boolean(model.level.towers) || (!success && !model.previousShot);
-  elements.whatIfButton.textContent = success ? model.collectedStar ? "↻ POPRAW STYL" : "☆ ZDOBĄD GWIAZDKĘ" : `WHAT IF? · ${modifierName(model.suggestedModifier)}`;
+  elements.whatIfButton.textContent = success ? model.collectedStar ? "↻ POPRAW STYL" : "☆ ZDOBĄDŹ GWIAZDKĘ" : `A GDYBY… ${modifierName(model.suggestedModifier)}`;
   elements.againButton.textContent = success && currentLevelIndex < LEVELS.length - 1
     ? chapterEnd ? "NASTĘPNY ROZDZIAŁ →" : "NASTĘPNA MISJA →"
     : success
@@ -861,7 +1050,7 @@ function updateUi() {
   elements.modeBadge.classList.toggle("mission-badge--violet", quick);
   elements.modeBadge.classList.toggle("mission-badge--coral", !quick);
   const preparing = model.phase === GamePhase.READY || model.phase === GamePhase.AIMING;
-  elements.shotBadge.textContent = `SHOT ${Math.max(1, model.attempts + (preparing ? 1 : 0))}`;
+  elements.shotBadge.textContent = `STRZAŁ ${Math.max(1, model.attempts + (preparing ? 1 : 0))}`;
   elements.scoreBadge.textContent = `★ ${progress.score}`;
 
   if (!characterLock(model.personality, countStars(progress, LEVELS)).locked) elements.personality.value = model.personality;
@@ -902,8 +1091,9 @@ function updateUi() {
     : model.canDive ? `↓ KAMIEŃ! · ${model.diveMovesLeft}` : "↓ JUŻ SPADASZ";
   // The plate above the board carries the full requirement, so the board itself
   // does not have to spell it out next to the wrong object.
-  elements.objective.textContent = `${model.objectiveMet ? "✓ Cel odblokowany" : model.level.required.length ? model.level.requirement : model.level.mechanic} · ${model.collectedStar ? "★ Gwiazdka!" : "☆ Gwiazdka opcjonalna"}`;
+  elements.objective.textContent = `${!model.level.required.length ? model.level.mechanic : model.objectiveMet ? "✓ Cel odblokowany" : model.level.requirement} · ${model.collectedStar ? "★ Gwiazdka!" : "☆ Gwiazdka opcjonalna"}`;
   elements.levelIndicator.disabled = !controlsEnabled;
+  updateDailyUi();
   elements.quickMode.disabled = !controlsEnabled;
   elements.oneMoveMode.disabled = !controlsEnabled || !model.level.editable;
   elements.personality.disabled = !controlsEnabled;
@@ -932,6 +1122,7 @@ function frame(now) {
   model.update(deltaSeconds);
   renderer.update(deltaSeconds);
   renderer.render();
+  audio.updateMusic(model.phase === GamePhase.FLYING);
   requestAnimationFrame(frame);
 }
 
@@ -966,6 +1157,8 @@ elements.diveMove.addEventListener("click", () => { audio.unlock().catch(() => {
 elements.power.addEventListener("click", () => { audio.unlock().catch(() => {}); model.usePower(); });
 elements.personality.addEventListener("change", (event) => {
   model.setPersonality(event.target.value);
+  settings.personality = model.personality;
+  saveSettings(() => window.localStorage, settings);
   const style = model.flightStyle;
   // On a fort the character's power is what changes; in flight, FIK and KAMIEŃ.
   showToast(model.level.towers
@@ -985,12 +1178,25 @@ elements.faceInput.addEventListener("change", async (event) => {
     event.target.value = "";
   }
 });
+// Three positions, because "music off" is not the same wish as "silence".
+const SOUND_STEPS = { all: "effects", effects: "off", off: "all" };
+function applySound() {
+  const { sound } = settings;
+  audio.musicOn = sound === "all";
+  audio.setMuted(sound === "off");
+  elements.soundButton.textContent = sound === "all" ? "♫" : sound === "effects" ? "♪" : "×";
+  const label = sound === "all" ? "Muzyka i dźwięki. Naciśnij, aby zostawić same dźwięki" : sound === "effects" ? "Same dźwięki. Naciśnij, aby wyciszyć" : "Cisza. Naciśnij, aby włączyć muzykę i dźwięki";
+  elements.soundButton.title = label;
+  elements.soundButton.setAttribute("aria-label", label);
+}
 elements.soundButton.addEventListener("click", () => {
-  const muted = audio.toggleMuted();
-  elements.soundButton.textContent = muted ? "×" : "♪";
-  elements.soundButton.setAttribute("aria-pressed", String(muted));
-  elements.soundButton.title = muted ? "Włącz dźwięk" : "Wycisz dźwięk";
+  settings.sound = SOUND_STEPS[settings.sound];
+  applySound();
+  saveSettings(() => window.localStorage, settings);
 });
+elements.shareButton.addEventListener("click", () => { shareCurrentResult(); });
+elements.dailyButton.addEventListener("click", startDaily);
+elements.startDaily.addEventListener("click", startDaily);
 elements.fullscreenButton.addEventListener("click", () => enterFullscreen().catch(() => openFullscreenGuide()));
 elements.fullscreenBackdrop.addEventListener("click", closeFullscreenGuide);
 elements.fullscreenStart.addEventListener("click", () => startFullscreenFromGuide().catch(() => {
@@ -1012,10 +1218,11 @@ window.addEventListener("beforeinstallprompt", (event) => {
   installPrompt = event;
 });
 elements.startStreak.addEventListener("click", startStreak);
-elements.streakQuit.addEventListener("click", () => endStreak(true));
+elements.streakQuit.addEventListener("click", () => { if (streakRun) endStreak(true); else endChallenge(true); });
 elements.restartButton.addEventListener("click", () => model.resetLevel(false));
 elements.hintButton.addEventListener("click", requestHint);
 elements.againButton.addEventListener("click", () => {
+  if (challengeResult) { challengeResult = null; hideResult(); return; }
   if (streakResult && !streakRun) { streakResult = null; startStreak(); return; }
   if (model.phase === GamePhase.SUCCEEDED && currentLevelIndex === LEVELS.length - 1) { openMissionMap(); return; }
   if (model.phase === GamePhase.SUCCEEDED && currentLevelIndex < LEVELS.length - 1) {
@@ -1025,6 +1232,11 @@ elements.againButton.addEventListener("click", () => {
   model.resetLevel(false);
 });
 elements.whatIfButton.addEventListener("click", () => {
+  if (challengeResult) {
+    const { kind, day, levels, target } = challengeResult;
+    startChallenge(kind === "daily" ? createDaily(day, LEVELS, target) : createDuel(levels[0], target));
+    return;
+  }
   if (model.phase === GamePhase.SUCCEEDED) { model.resetLevel(true); return; }
   const modifier = model.suggestedModifier;
   hideResult();
@@ -1035,6 +1247,7 @@ document.addEventListener("visibilitychange", () => { lastFrame = performance.no
 window.addEventListener("keydown", (event) => {
   if ((event.repeat && !event.key.startsWith("Arrow")) || event.ctrlKey || event.metaKey || event.altKey || !elements.faceStudio.hidden || !elements.fullscreenGuide.hidden || elements.missions.open) return;
   if (event.target.closest("input, select, textarea")) return;
+  if (event.code === "Space" && runStep && runStep !== "retry") { event.preventDefault(); return; }
   if (event.code === "KeyR") { event.preventDefault(); model.resetLevel(false); return; }
   if (event.target.closest("button")) return;
   if (event.code === "Space") {
@@ -1062,9 +1275,19 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && model.phase === GamePhase.AIMING) model.resetLevel(false);
 });
 
+// A friend's link opens straight onto the challenge, with nothing to unlock
+// first. The address is cleaned so a reload goes back to the player's own game.
+function openChallengeLink() {
+  const invite = parseChallenge(window.location?.hash, LEVELS);
+  if (!invite) return;
+  window.history?.replaceState?.(null, "", window.location.pathname + window.location.search);
+  if (inRun() || [GamePhase.AIMING, GamePhase.FLYING].includes(model.phase)) return;
+  startChallenge(invite.kind === "daily" ? createDaily(invite.day, LEVELS, invite.target) : createDuel(invite.level, invite.target));
+}
+
 window.addEventListener("load", () => {
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("./sw.js?v=0.53.0").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=0.54.0").catch(() => {});
   }
   scheduleFullscreenSuggestion();
   syncGameViewport();
@@ -1073,6 +1296,8 @@ window.addEventListener("load", () => {
 currentLevelIndex = Math.max(0, LEVELS.findIndex((level) => level.id === progress.resumeLevelId));
 if (currentLevelIndex > 0) model.setLevel(LEVELS[currentLevelIndex]);
 model.hintStage = Math.min(1, progress.hints[model.level.id] ?? 0);
+if (settings.personality) model.setPersonality(settings.personality);
+applySound();
 refreshCharacters();
 updateMissionUi();
 syncGameViewport();
@@ -1085,4 +1310,6 @@ renderer
     elements.loading.classList.add("is-hidden");
     updateUi();
     requestAnimationFrame(frame);
+    openChallengeLink();
   });
+window.addEventListener("hashchange", openChallengeLink);

@@ -3,12 +3,54 @@
 const TONE_JITTER_CENTS = 35;
 // Semitone offsets the victory arpeggio may be transposed by.
 const SUCCESS_KEYS = [-3, -2, 0, 2, 3, 5];
+// The background loop: Am, F, C, G, one bar each, in eighths at 100 a minute.
+const STEP_SECONDS = 0.3;
+const MUSIC_LOOKAHEAD = 0.25;
+const CHORDS = [[220, 261.63, 329.63], [174.61, 220, 261.63], [196, 261.63, 329.63], [196, 246.94, 293.66]];
+const BASS = [110, 87.31, 130.81, 98];
+const MELODY = [2, -1, 1, 2, -1, 0, 1, -1, 2, 1, -1, 0, -1, 1, 0, -1];
 
 export class GameAudio {
   constructor() {
     this.context = null;
     this.muted = false;
     this.lastImpactAt = -1;
+    this.musicOn = true;
+    this.musicStep = 0;
+    this.musicAt = 0;
+    this.output = null;
+  }
+
+  // Everything meets here, so a win on top of a crash is squeezed, not clipped.
+  destination() {
+    if (this.output) return this.output;
+    const { context } = this;
+    if (!context.createDynamicsCompressor) return context.destination;
+    this.output = context.createDynamicsCompressor();
+    this.output.connect(context.destination);
+    return this.output;
+  }
+
+  // Called every frame; it queues the next notes a quarter second ahead, so no
+  // timer runs on and a hidden tab falls silent by itself.
+  updateMusic(intense = false) {
+    if (!this.context || this.muted || !this.musicOn || this.context.state === "suspended") return;
+    const now = this.context.currentTime;
+    if (this.musicAt < now) this.musicAt = now + 0.05;
+    while (this.musicAt < now + MUSIC_LOOKAHEAD) {
+      this.musicNotes(this.musicStep, this.musicAt - now, intense);
+      this.musicStep = (this.musicStep + 1) % 64;
+      this.musicAt += STEP_SECONDS;
+    }
+  }
+
+  musicNotes(step, delay, intense) {
+    const bar = Math.floor(step / 8) % 4, beat = step % 8, chord = CHORDS[bar];
+    if (beat === 0 || beat === 5) this.tone({ frequency: BASS[bar], duration: 0.5, type: "triangle", volume: 0.034, delay, detune: 0 });
+    // The second half of the loop leaves holes, so it breathes.
+    const note = MELODY[step % 16];
+    if (note >= 0 && (step < 32 || beat % 4 !== 2)) this.tone({ frequency: chord[note] * 2, duration: 0.24, type: "sine", volume: 0.02, delay, detune: 0 });
+    if (intense) this.tone({ frequency: chord[step % 3] * 4, duration: 0.09, type: "triangle", volume: 0.011, delay, detune: 0 });
   }
 
   async unlock() {
@@ -85,12 +127,13 @@ export class GameAudio {
   // `detune: 0` opts out where pitch carries meaning.
   tone({ frequency, endFrequency = frequency, duration, type = "sine", volume = 0.12, delay = 0, detune = TONE_JITTER_CENTS }) {
     if (!this.context || this.muted) return;
-    const now = this.context.currentTime + delay;
+    // The scatter goes into the start time itself: added after `now` was read,
+    // it never reached a single note.
+    const now = this.context.currentTime + delay + (detune ? Math.random() * 0.006 : 0);
     const cents = detune ? (Math.random() * 2 - 1) * detune : 0;
     const shift = 2 ** (cents / 1200);
     frequency *= shift;
     endFrequency *= shift;
-    delay += detune ? Math.random() * 0.006 : 0;
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
     oscillator.type = type;
@@ -100,7 +143,7 @@ export class GameAudio {
     gain.gain.exponentialRampToValueAtTime(volume, now + Math.min(0.018, duration * 0.2));
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     oscillator.connect(gain);
-    gain.connect(this.context.destination);
+    gain.connect(this.destination());
     oscillator.start(now);
     oscillator.stop(now + duration + 0.02);
     oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
@@ -119,7 +162,7 @@ export class GameAudio {
     source.buffer = buffer;
     gain.gain.value = volume;
     source.connect(gain);
-    gain.connect(this.context.destination);
+    gain.connect(this.destination());
     source.start(this.context.currentTime + delay);
     source.onended = () => { source.disconnect(); gain.disconnect(); };
   }
