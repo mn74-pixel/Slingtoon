@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const destination = resolve(root, "dist");
-const rootFiles = ["index.html", "styles.css", "manifest.webmanifest", "sw.js", ".nojekyll"];
+const rootFiles = ["index.html", "styles.css", "manifest.webmanifest", "sw.js", "share-cover.png", ".nojekyll"];
 
 await rm(destination, { recursive: true, force: true });
 await mkdir(destination, { recursive: true });
