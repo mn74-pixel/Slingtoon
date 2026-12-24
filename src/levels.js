@@ -1,7 +1,9 @@
-import { CHAPTERS, EXTRA_LEVELS } from "./campaign.js?v=0.53.0";
-import { towerMissions } from "./towers.js?v=0.53.0";
-export { CHAPTERS } from "./campaign.js?v=0.53.0";
+import { CHAPTERS, EXTRA_LEVELS } from "./campaign.js?v=0.54.0";
+import { towerMissions } from "./towers.js?v=0.54.0";
+export { CHAPTERS } from "./campaign.js?v=0.54.0";
 const point = (x, y) => ({ x, y });
+// The title already states the joke of the mission; the hero answers it.
+const DRAMA = ["TO BYŁ WYSTĘP ŻYCIA. DOBRANOC.", "PROSZĘ NIE KLASKAĆ. PRÓBUJĘ SPAĆ.", "KTOŚ TO NAGRAŁ? BO DRUGI RAZ NIE LECĘ.", "OSKAR ZA LĄDOWANIE. KOŁDRA ZA CAŁOKSZTAŁT.", "DRAMAT W JEDNYM AKCIE. Z LĄDOWANIEM."];
 function freeze(value) {
   if (value && typeof value === "object") {
     Object.values(value).forEach(freeze);
@@ -33,7 +35,7 @@ export function level(config) {
         ? "FIK podbija w górę. KAMIEŃ ścina tor w dół, ale tylko dopóki jeszcze się wznosisz."
         : number >= 5 ? "Masz jeden FIK! — przycisk lub spacja podbija w górę." : "Trzymaj kciuki. Możesz też trzymać kawę."),
     },
-    speech: { succeeded: { dramaQueen: win[1], toughGuy: "DOKŁADNIE TAK PLANOWAŁEM.", panic: "CZY TO JUŻ BEZPIECZNE?!", zen: "CHAOS ODNALAZŁ RÓWNOWAGĘ." } },
+    speech: { succeeded: { dramaQueen: DRAMA[number % DRAMA.length], toughGuy: "DOKŁADNIE TAK PLANOWAŁEM.", panic: "CZY TO JUŻ BEZPIECZNE?!", zen: "CHAOS ODNALAZŁ RÓWNOWAGĘ." } },
     tutorial: number === 1 ? { pull, title: "Pociągnij w dół i w lewo", status: "Zielone kropki pomogą tylko na rozgrzewce." } : null,
     assistPull: point(pull.x, pull.y),
     hints: {
@@ -56,7 +58,7 @@ export const LEVELS = freeze([
     direction: "Długi, łagodny łuk. Żadnych przeszkód, żadnych trampolin.", pull: point(55, 505),
     goal: { kind: "alarm", shape: "circle", x: 890, y: 465, radius: 112, scale: 1.05 },
     star: point(585, 230), interactions: [], required: [],
-    visual: { accent: "#ffd35f", gag: "PLAN B: NIE ISTNIEJE", wash: "rgba(124,99,231,.02)" },
+    visual: { accent: "#ffd35f", gag: "PLAN B: NIE ISTNIEJE", gagX: 774, gagY: 60, wash: "rgba(124,99,231,.02)" },
     win: ["DRZEMKA!", "Budzik złożył wypowiedzenie."], lose: "Poranek domaga się rewanżu.",
   }),
   level({

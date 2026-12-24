@@ -15,6 +15,7 @@ const requiredFiles = [
   "manifest.webmanifest",
   "sw.js",
   ".nojekyll",
+  "src/boot.js",
   "src/main.js",
   "src/game.js",
   "src/levels.js",
@@ -26,6 +27,10 @@ const requiredFiles = [
   "src/aim-settle.js",
   "src/face-kit.js",
   "src/progress.js",
+  "src/challenge.js",
+  "src/settings.js",
+  "src/share-card.js",
+  "src/scenery.js",
   "src/interactions-renderer.js",
   "src/world-renderer.js",
   "src/render.js",
@@ -34,6 +39,7 @@ const requiredFiles = [
   "src/face-vision.js",
   "src/portrait.js",
   "src/face-studio.js",
+  "share-cover.png",
   "vendor/mediapipe/vision_bundle.mjs",
   "vendor/mediapipe/wasm/vision_wasm_internal.wasm",
   "vendor/mediapipe/wasm/vision_wasm_nosimd_internal.wasm",
@@ -543,14 +549,14 @@ for (const file of requiredFiles.filter((file) => !file.startsWith(".github") &&
   if (["package.json", ".gitignore", ".gitattributes"].includes(file)) continue;
   if (file === ".nojekyll") continue;
   const cachePath = file === "index.html" ? "./index.html" : `./${file}`;
-  if (["index.html", "styles.css", "manifest.webmanifest", "sw.js", "src/main.js", "src/game.js", "src/levels.js", "src/render.js", "src/viewport.js", "src/audio.js", "src/face-vision.js", "src/portrait.js", "src/face-studio.js"].includes(file) || file.startsWith("assets/")) {
+  if (["index.html", "styles.css", "manifest.webmanifest", "sw.js", "src/boot.js", "src/main.js", "src/game.js", "src/levels.js", "src/render.js", "src/viewport.js", "src/audio.js", "src/face-vision.js", "src/portrait.js", "src/face-studio.js"].includes(file) || file.startsWith("assets/")) {
     const exactPath = worker.includes(`"${cachePath}"`);
     const versionedPath = worker.includes(`"${cachePath}?v=`);
     assert.ok(exactPath || versionedPath || file === "sw.js", `${file} is missing from the offline app shell`);
   }
 }
 
-for (const file of ["campaign", "campaign-routes", "physics", "prop-art", "sling-art", "aim-settle", "progress", "streak", "interactions-renderer", "world-renderer", "scene-life", "time-feel", "particles", "blocks", "towers", "tower-routes", "tower-art"]) assert.ok(worker.includes(`./src/${file}.js?v=${version}`));
+for (const file of ["campaign", "campaign-routes", "physics", "prop-art", "sling-art", "aim-settle", "progress", "streak", "challenge", "settings", "share-card", "scenery", "interactions-renderer", "world-renderer", "scene-life", "time-feel", "particles", "blocks", "towers", "tower-routes", "tower-art"]) assert.ok(worker.includes(`./src/${file}.js?v=${version}`));
 
 // A real phone in fullscreen landscape (iPhone SE-sized: 568x320) had its
 // mission-map button completely unclickable, and separately its mission name

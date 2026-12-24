@@ -29,7 +29,7 @@ class Element {
   close() { this.open = false; }
 }
 
-export async function bootMainModule({ saved = new Map() } = {}) {
+export async function bootMainModule({ saved = new Map(), hash = "" } = {}) {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const elements = {};
   for (const [, tag, attrs, id] of html.matchAll(/<(\w+)([^>]*\bid="([^"]+)"[^>]*)>/g)) {
@@ -45,6 +45,8 @@ export async function bootMainModule({ saved = new Map() } = {}) {
   const win = new Element("window");
   win.localStorage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: (key) => saved.delete(key) };
   win.sessionStorage = win.localStorage;
+  win.location = { hash, origin: "https://example.test", pathname: "/", search: "", hostname: "example.test", protocol: "https:" };
+  win.history = { replaceState: () => { win.location.hash = ""; } };
   win.navigator = { userAgent: "Test", platform: "Test", maxTouchPoints: 0 };
   win.matchMedia = () => ({ matches: false, addEventListener() {} });
   win.visualViewport = { addEventListener() {} };
@@ -73,5 +75,5 @@ export async function bootMainModule({ saved = new Map() } = {}) {
     elements.gameCanvas.dispatch("pointerup", { clientX: pull.x, clientY: pull.y, pointerId: 1 });
   };
   const restoreTimers = () => { globalThis.clearTimeout = nativeClearTimeout; };
-  return { elements, saved, advance, shoot, restoreTimers };
+  return { elements, window: win, document: doc, saved, advance, shoot, restoreTimers };
 }

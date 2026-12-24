@@ -1,14 +1,18 @@
 // Visual language: mint = active/entry, coral = obstacle, gold = optional reward,
 // crimson + spikes = the one thing that ends the flight on touch.
-import { movedBody, pendulumAngle, pendulumBob } from "./physics.js?v=0.53.0";
+import { volume } from "./scenery.js?v=0.54.0";
+import { movedBody, pendulumAngle, pendulumBob } from "./physics.js?v=0.54.0";
 const ink = "#19142d", cream = "#fff5d9", mint = "#5ce1bd", coral = "#ff6078", gold = "#ffd35f", violet = "#a28bff", danger = "#d6002f";
+const NIGHT = new Set(["bedroom", "reef", "wreck", "fairground", "spaceport", "moon", "station", "comet"]);
 function box(ctx, x, y, w, h, color, radius = 12) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, radius);
-  ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = color; ctx.fill(); volume(ctx, y, h, .85); ctx.strokeStyle = ink; ctx.lineWidth = 5; ctx.stroke();
+  // One lit edge along the top turns a sticker into a thing with thickness.
+  if (h > 34 && w > 24) { ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + Math.min(radius, w / 2), y + 5); ctx.lineTo(x + w - Math.min(radius, w / 2), y + 5); ctx.stroke(); }
 }
 function circle(ctx, x, y, r, color, width = 5) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = width; ctx.stroke();
+  ctx.fillStyle = color; ctx.fill(); if (r > 9) volume(ctx, y - r, r * 2); ctx.strokeStyle = ink; ctx.lineWidth = width; ctx.stroke();
 }
 function label(ctx, text, x, y, color = cream, size = 13) {
   ctx.font = `900 ${size}px system-ui, sans-serif`;
@@ -221,18 +225,20 @@ export function drawObjective(ctx, model, time) {
   const goal = model.goalCentre;
   const motion = model.level.goal.motion;
   // Chapter scenery sits at fixed coordinates and can land right behind a
-  // mission goal. This halo knocks the decoration back so the one object the
+  // mission goal. This glow washes the decoration out so the one object the
   // player must hit always reads first, without flattening the whole scene.
   // A fort can carry several alarm clocks: each standing one gets the halo
   // and the ring, so none of them hides in the scenery.
   const spots = model.world
     ? model.towerTargets.filter((body) => !model.downTargets.has(body.id)).map((body) => ({ x: body.x, y: body.y }))
     : [goal];
+  // In the dark a cream glow turns to grey fog, so night gets a violet one.
+  const [glowRgb, glowAlpha] = NIGHT.has(model.level.scene) ? ["176,166,255", .3] : ["255,248,225", .5];
   const haloRadius = Math.max(model.goalRadius, 74) + 108;
   for (const spot of spots) {
     const halo = ctx.createRadialGradient(spot.x, spot.y, haloRadius * 0.32, spot.x, spot.y, haloRadius);
-    halo.addColorStop(0, model.world ? "rgba(20,13,34,.18)" : "rgba(20,13,34,.28)");
-    halo.addColorStop(1, "rgba(20,13,34,0)");
+    halo.addColorStop(0, `rgba(${glowRgb},${model.world ? glowAlpha * .6 : glowAlpha})`);
+    halo.addColorStop(1, `rgba(${glowRgb},0)`);
     ctx.fillStyle = halo;
     ctx.beginPath(); ctx.arc(spot.x, spot.y, haloRadius, 0, Math.PI * 2); ctx.fill();
   }

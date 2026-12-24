@@ -2,7 +2,8 @@
 // fort before the first shot: warm planks with grain take a beating, pale
 // glass with a shine shatters, grey stone with flecks barely notices. A block
 // shows cracks as it weakens, so the second hit is a decision, not a guess.
-import { bodyCorners } from "./blocks.js?v=0.53.0";
+import { volume } from "./scenery.js?v=0.54.0";
+import { bodyCorners } from "./blocks.js?v=0.54.0";
 
 const INK = "#19142d";
 export const BLOCK_COLOURS = Object.freeze({
@@ -29,6 +30,7 @@ export function drawTowerBlocks(ctx, world) {
     roundedBox(ctx, w, h, Math.min(5, short * 0.25));
     ctx.fillStyle = colour.fill;
     ctx.fill();
+    volume(ctx, -h / 2, h, block.material === "glass" ? 0.6 : 0.9);
     ctx.lineWidth = 3.5;
     ctx.strokeStyle = INK;
     ctx.stroke();
