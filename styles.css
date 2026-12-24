@@ -525,6 +525,38 @@ main {
   color: #28162f;
 }
 
+/* Sharing never stands between the player and the next mission. */
+.cta--share {
+  order: 3;
+  background: linear-gradient(135deg, var(--mint), #37b99a);
+  color: #14302c;
+}
+
+.cta--daily {
+  background: linear-gradient(135deg, #ffb27a, var(--coral));
+  color: #2b1420;
+}
+
+.cta--daily:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--cream-dim);
+}
+
+/* Today's challenge has not been played: a dot, not a pulse. It informs. */
+.daily-button { position: relative; color: var(--gold); }
+
+.daily-button.is-waiting::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #1d1631;
+  border-radius: 50%;
+  background: var(--coral);
+}
+
 .rotate-hint {
   inset: 0;
   display: none;
@@ -2442,3 +2474,13 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid #ffd35f; outline
   .top-actions .hint-button::before { content: attr(data-short); font-size: 14px; font-weight: 800; }
   .top-actions .restart-button::before { content: "↻"; font-size: 16px; font-weight: 800; }
 }
+
+/* A desktop chip carries a third line, the keys. It gets the width to finish
+   the sentence, and the goal strip below it moves down by that line. */
+@media (orientation: landscape) and (min-height: 561px) and (hover: hover) and (pointer: fine) and (min-width: 1180px) {
+  :root { --chip-gap: 114px; }
+  .status-row { max-width: 540px; }
+}
+
+/* While a run is on, its counter owns the bottom right corner; news go above. */
+body:has(.streak-hud:not([hidden])) .toast { bottom: max(72px, calc(env(safe-area-inset-bottom) + 58px)); }

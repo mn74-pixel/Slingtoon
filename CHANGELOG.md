@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.54.0 — Gra, którą chce się komuś wysłać
+
+### Wyzwanie dnia i pojedynki
+
+- **Wyzwanie dnia** (słoneczko w górnym pasku): trzy misje dziennie, te same dla wszystkich, bez serwera — wybiera je data. Sześć prób na misję, liczy się pierwszy wynik dnia, a gra pamięta dni z rzędu.
+- **Pojedynek linkiem:** „Wyślij” przekazuje kartę wyniku, siatkę emoji i link, który otwiera tę samą misję z wynikiem do pobicia. Karta nigdy nie zawiera zdjęcia gracza.
+- Biegi nie zmieniają postępu kampanii.
+
+### Grafika
+
+- Wszystkie scenerie namalowane od nowa: światło, głębia, chmury, woda, wnętrza, noc. Cele, przeszkody i klocki mają bryłę i jedno źródło światła.
+- Tło powstaje raz na planszę i jest kopiowane, więc bogatszy obraz nie obciąża telefonu co klatkę.
+- Angielskie napisy na scenach są po polsku.
+
+### Dźwięk
+
+- Spokojna muzyka generowana w przeglądarce. Przycisk przełącza: wszystko, same dźwięki, cisza. Wybór i postać są zapamiętywane.
+
+### Naprawione błędy
+
+- Seria: trafienie ostatnim strzałem teraz się liczy i zwraca strzały.
+- Seria: strzały w wieżę po wyczerpaniu budżetu nie są już darmowe, a restart ani strzałki nie zawieszają biegu.
+- Zerwane połączenie podczas wczytywania nie zostawia już wiecznego ekranu ładowania.
+- Na komputerze pasek stanu nie zasłania paska celu, a opis klawiszy mieści się w całości.
+
 ## 0.41.0 — Polowanie na błędy, kontur na kropkach i jeden pomiar, który nie wyszedł
 
 ### Błędy: crawler, fuzzer, dwa znaleziska
