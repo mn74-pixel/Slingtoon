@@ -1,16 +1,16 @@
-import { GameModel, GameMode, GamePhase, LEVELS, modifierName } from "./game.js?v=0.54.0";
-import { GameRenderer } from "./render.js?v=0.54.0";
-import { GameAudio } from "./audio.js?v=0.54.0";
-import { FaceStudio } from "./face-studio.js?v=0.54.0";
-import { CHARACTER_UNLOCKS, PROGRESS_KEY, TOKEN_SCORE_STEP, characterLock, countMastered, countStars, isMastered, readProgress, hintOffer, purchaseHint, recordStreak, rewardSuccess, medalText } from "./progress.js?v=0.54.0";
-import { STREAK_MAX_SHOTS, STREAK_MIN_POOL, canStartStreak, createStreakRun, drawStreakMission, landStreakShot, spendStreakShot, streakSummary } from "./streak.js?v=0.54.0";
-import { CHALLENGE_TRIES, DAILY_KEY, challengeGrid, challengeHash, challengeLevel, challengeScore, closeTry, createDaily, createDuel, dayNumber, liveDays, openTry, parseChallenge, readDaily, recordDaily, triesText } from "./challenge.js?v=0.54.0";
-import { readSettings, saveSettings } from "./settings.js?v=0.54.0";
-import { shareResult } from "./share-card.js?v=0.54.0";
-import { CHAPTERS } from "./levels.js?v=0.54.0";
-import { settledAim, trimAimTrail } from "./aim-settle.js?v=0.54.0";
-import { RENDER_MAX_PIXELS, nextPixelBudget, overlayInset } from "./viewport.js?v=0.54.0";
-import { approachTimeFeel, armTimeFeel, createTimeFeel, punchTimeFeel, timeScale } from "./time-feel.js?v=0.54.0";
+import { GameModel, GameMode, GamePhase, LEVELS, modifierName } from "./game.js?v=0.54.1";
+import { GameRenderer } from "./render.js?v=0.54.1";
+import { GameAudio } from "./audio.js?v=0.54.1";
+import { FaceStudio } from "./face-studio.js?v=0.54.1";
+import { CHARACTER_UNLOCKS, PROGRESS_KEY, TOKEN_SCORE_STEP, characterLock, countMastered, countStars, isMastered, readProgress, hintOffer, purchaseHint, recordStreak, rewardSuccess, medalText } from "./progress.js?v=0.54.1";
+import { STREAK_MAX_SHOTS, STREAK_MIN_POOL, canStartStreak, createStreakRun, drawStreakMission, landStreakShot, spendStreakShot, streakSummary } from "./streak.js?v=0.54.1";
+import { CHALLENGE_TRIES, DAILY_KEY, challengeGrid, challengeHash, challengeLevel, challengeScore, closeTry, createDaily, createDuel, dayNumber, liveDays, openTry, parseChallenge, readDaily, recordDaily, triesText } from "./challenge.js?v=0.54.1";
+import { readSettings, saveSettings } from "./settings.js?v=0.54.1";
+import { shareResult } from "./share-card.js?v=0.54.1";
+import { CHAPTERS } from "./levels.js?v=0.54.1";
+import { settledAim, trimAimTrail } from "./aim-settle.js?v=0.54.1";
+import { RENDER_MAX_PIXELS, nextPixelBudget, overlayInset } from "./viewport.js?v=0.54.1";
+import { approachTimeFeel, armTimeFeel, createTimeFeel, punchTimeFeel, timeScale } from "./time-feel.js?v=0.54.1";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -117,7 +117,7 @@ let progress = loadProgress();
 let highestUnlockedLevel = progress.highestUnlockedLevel;
 let mapChapterIndex = 0;
 let lastReward = null;
-const FULLSCREEN_TIP_KEY = "slingtoon-fullscreen-tip-0.54.0";
+const FULLSCREEN_TIP_KEY = "slingtoon-fullscreen-tip-0.54.1";
 
 function loadProgress() {
   try {
@@ -1287,7 +1287,7 @@ function openChallengeLink() {
 
 window.addEventListener("load", () => {
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("./sw.js?v=0.54.0").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=0.54.1").catch(() => {});
   }
   scheduleFullscreenSuggestion();
   syncGameViewport();
