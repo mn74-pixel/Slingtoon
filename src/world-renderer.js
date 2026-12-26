@@ -1,6 +1,6 @@
 // Lightweight vector art for the travel chapters. Decorative silhouettes stay
 // behind the gameplay wash; interactive geometry is drawn by interactions-renderer.
-import { ball, clouds as skyClouds, finishScene, glow, hills, linear, nebula, planet, planks, shafts, shape, sky, slab, softShadow, stars, strip, stroke, sun, volume, water } from "./scenery.js?v=0.54.0";
+import { ball, clouds as skyClouds, finishScene, glow, hills, linear, nebula, planet, planks, shafts, shape, sky, slab, softShadow, stars, strip, stroke, sun, volume, water } from "./scenery.js?v=0.54.1";
 const C = { ink: "#19142d", cream: "#fff5d9", mint: "#5ce1bd", coral: "#ff6078", gold: "#ffd35f", violet: "#a28bff", teal: "#2cae9d" };
 const TAU = Math.PI * 2;
 // Decoration and gameplay used the same hard ink outline, so a painted parasol

@@ -1,5 +1,5 @@
 // One deterministic solver for the live game, previews and replays.
-import { HERO_MASS, blastWorld, stepWorld, worldAsleep } from "./blocks.js?v=0.54.0";
+import { HERO_MASS, blastWorld, stepWorld, worldAsleep } from "./blocks.js?v=0.54.1";
 export const FIXED_STEP = 1 / 120;
 export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 export const magnitude = (p) => Math.hypot(p.x, p.y);
@@ -114,8 +114,10 @@ export function resolveContact(position, velocity, contact, restitution = 0.5, b
     // Remembered so the impact can say which way the surface faced: the sparks
     // spray back off it instead of through it.
     body.contactNormal = { x: contact.nx, y: contact.ny };
-    kickBody(body, contact, velocity, -normalSpeed);
+    kickBody(body, contact, surfaceVelocity ? { x: velocity.x - sx, y: velocity.y - sy } : velocity, -normalSpeed);
   }
+  // Suppress tiny repeated rebounds on rigid supports. Keep springs elastic.
+  if (restitution < 0.8 && -normalSpeed < 18) restitution = 0;
   velocity.x -= (1 + restitution) * normalSpeed * contact.nx;
   velocity.y -= (1 + restitution) * normalSpeed * contact.ny;
   return -normalSpeed;

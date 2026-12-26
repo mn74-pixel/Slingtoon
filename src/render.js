@@ -1,14 +1,14 @@
-import { GameMode, GamePhase, Modifier, Personality, WORLD } from "./game.js?v=0.54.0";
-import { RENDER_MAX_PIXELS, clientPointToWorld, createCropFreeViewport, edgeMarker, renderScale } from "./viewport.js?v=0.54.0";
-import { POUCH_HALF, REST_LEAN, pouchEnds, restPosition, restingGrip, slingFrame, slingGrip } from "./sling-art.js?v=0.54.0";
-import { drawInteractions, drawObjective } from "./interactions-renderer.js?v=0.54.0";
-import { drawCampaignGoal, drawCampaignScene, drawWorldCompanion, setSceneBleed } from "./world-renderer.js?v=0.54.0";
-import { drawSceneLife } from "./scene-life.js?v=0.54.0";
-import { createRng, sprayAngle, stepParticle } from "./particles.js?v=0.54.0";
-import { speechBubbleLayout } from "./prop-art.js?v=0.54.0";
-import { BLOCK_COLOURS, drawTowerBlocks } from "./tower-art.js?v=0.54.0";
-import { surfaceBelow } from "./physics.js?v=0.54.0";
-import { EDGE, ball, bush, clouds, curtain, finishScene, glow, grass, hills, lamp, linear, picture, planks, plant, room, shape, shelf, sky, slab, softShadow, strip, stroke, sun, tree, volume, water, windowFrame } from "./scenery.js?v=0.54.0";
+import { GameMode, GamePhase, Modifier, Personality, WORLD } from "./game.js?v=0.54.1";
+import { RENDER_MAX_PIXELS, clientPointToWorld, createCropFreeViewport, edgeMarker, renderScale } from "./viewport.js?v=0.54.1";
+import { POUCH_HALF, REST_LEAN, pouchEnds, restPosition, restingGrip, slingFrame, slingGrip } from "./sling-art.js?v=0.54.1";
+import { drawInteractions, drawObjective } from "./interactions-renderer.js?v=0.54.1";
+import { drawCampaignGoal, drawCampaignScene, drawWorldCompanion, setSceneBleed } from "./world-renderer.js?v=0.54.1";
+import { drawSceneLife } from "./scene-life.js?v=0.54.1";
+import { createRng, sprayAngle, stepParticle } from "./particles.js?v=0.54.1";
+import { speechBubbleLayout } from "./prop-art.js?v=0.54.1";
+import { BLOCK_COLOURS, drawTowerBlocks } from "./tower-art.js?v=0.54.1";
+import { surfaceBelow } from "./physics.js?v=0.54.1";
+import { EDGE, ball, bush, clouds, curtain, finishScene, glow, grass, hills, lamp, linear, picture, planks, plant, room, shape, shelf, sky, slab, softShadow, strip, stroke, sun, tree, volume, water, windowFrame } from "./scenery.js?v=0.54.1";
 
 // How long the hero takes to turn around when a bounce sends them back.
 const TURN_SECONDS = 0.12;
@@ -207,6 +207,8 @@ export class GameRenderer {
     }
 
     if (event.type === "impact") {
+      this.hitAxis = Math.atan2(event.normal?.y ?? -1, event.normal?.x ?? 0);
+      this.hitStrength = clamp(event.speed / 620, 0.3, 1);
       const intensity = clamp(event.speed / 620, 0.25, 1);
       this.shake = Math.max(this.shake, 1 + intensity * 5);
       // The goal used to flinch only past x=1010 — a stand-in for "near the
@@ -1473,11 +1475,17 @@ export class GameRenderer {
     const distance = Math.max(0, surface - avatar.y);
     const scale = clamp(1 - distance / 700, 0.28, 1);
     ctx.save();
-    ctx.globalAlpha = 0.28 * scale;
-    ctx.fillStyle = "#130d25";
-    ctx.beginPath();
-    ctx.ellipse(avatar.x, surface + (surface === this.model.groundY ? 4 : 2), 46 * scale, 11 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const height = Math.max(0, distance - this.model.avatarRadius);
+    const near = Math.exp(-height / 75);
+    ctx.translate(avatar.x, surface + 2);
+    ctx.scale((48 + 14 * (1 - near)) * scale, 10 * scale);
+    const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    shade.addColorStop(0, "rgba(22,12,43,0.64)");
+    shade.addColorStop(0.52, "rgba(27,14,49,0.36)");
+    shade.addColorStop(1, "rgba(27,14,49,0)");
+    ctx.globalAlpha = scale * (0.54 + near * 0.46);
+    ctx.fillStyle = shade;
+    ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   }
 
@@ -1532,9 +1540,10 @@ export class GameRenderer {
     const speed = Math.hypot(model.avatarVelocity.x, model.avatarVelocity.y);
     const baseScale = model.avatarRadius / 35;
     const motionStretch = model.phase === GamePhase.FLYING ? clamp(speed / 1350, 0, 0.18) : 0;
-    const impactSquash = model.impactFlash > 0 ? Math.sin((model.impactFlash / 0.2) * Math.PI) * 0.19 : 0;
-    const stretchX = 1 + motionStretch - impactSquash;
-    const stretchY = 1 - motionStretch * 0.55 + impactSquash;
+    const pulse = clamp(model.impactFlash / 0.2, 0, 1);
+    const squash = Math.sin(Math.PI * pulse) * (this.hitStrength ?? 1) * 0.21;
+    const stretchX = 1 + motionStretch * (1 - pulse);
+    const stretchY = 1 - (stretchX - 1) * 0.55;
     const idleBob = model.phase === GamePhase.READY ? Math.sin(this.time * 3.4) * 2.1 : 0;
 
     const landed = this.landingPose();
@@ -1549,6 +1558,13 @@ export class GameRenderer {
       ctx.clip();
     }
     ctx.translate(landed ? landed.x : position.x, (landed ? landed.y : position.y) + idleBob);
+    if (squash > 0 && !landed) {
+      // Compress along the collision normal in world space, preserving area.
+      const axis = this.hitAxis ?? -Math.PI / 2;
+      ctx.rotate(axis);
+      ctx.scale(1 - squash, 1 / (1 - squash));
+      ctx.rotate(-axis);
+    }
     // The body angle is the solver's own (physics.js stepBody): it leans into
     // the arc, tumbles on a hard hit and rights itself in the air. A landing
     // straightens it out: keeping the flight angle is what made the hero look
@@ -2112,15 +2128,19 @@ export class GameRenderer {
     for (let index = 1; index < this.trail.length; index += 1) {
       const previous = this.trail[index - 1];
       const point = this.trail[index];
-      const alpha = clamp(1 - point.age / 0.75, 0, 1) * 0.48;
-      ctx.strokeStyle = `rgba(255, 245, 217, ${alpha})`;
-      ctx.lineWidth = 13 * alpha + 1;
+      const life = clamp(1 - point.age / 0.75, 0, 1);
+      const taper = life * life;
       ctx.beginPath();
       ctx.moveTo(previous.x, previous.y);
       ctx.lineTo(point.x, point.y);
+      ctx.strokeStyle = `rgba(255,131,48,${0.19 * taper})`;
+      ctx.lineWidth = 1 + 20 * taper;
       ctx.stroke();
-      ctx.strokeStyle = `rgba(255, 211, 95, ${alpha * 0.7})`;
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = `rgba(255,205,83,${0.72 * taper})`;
+      ctx.lineWidth = 1 + 10 * taper;
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255,253,225,${0.94 * life})`;
+      ctx.lineWidth = 0.5 + 4 * taper;
       ctx.stroke();
     }
     ctx.restore();

@@ -1,7 +1,7 @@
-import { DEFAULT_LEVEL, WORLD } from "./levels.js?v=0.54.0";
-import { FIXED_STEP, clamp, contains, magnitude, POWER, scoreTowerStep, startBody, stepPhysics, SPARED_SHOT_POINTS } from "./physics.js?v=0.54.0";
-import { HERO_MASS, blastWorld, cloneWorld, createWorld, stepWorld, worldAsleep } from "./blocks.js?v=0.54.0";
-export { DEFAULT_LEVEL, LEVELS, WORLD, getLevel } from "./levels.js?v=0.54.0";
+import { DEFAULT_LEVEL, WORLD } from "./levels.js?v=0.54.1";
+import { FIXED_STEP, clamp, contains, magnitude, POWER, scoreTowerStep, startBody, stepPhysics, SPARED_SHOT_POINTS } from "./physics.js?v=0.54.1";
+import { HERO_MASS, blastWorld, cloneWorld, createWorld, stepWorld, worldAsleep } from "./blocks.js?v=0.54.1";
+export { DEFAULT_LEVEL, LEVELS, WORLD, getLevel } from "./levels.js?v=0.54.1";
 
 export const GameMode = Object.freeze({ QUICK: "quickSling", ONE_MOVE: "oneMoveChallenge" });
 export const GamePhase = Object.freeze({ READY: "ready", AIMING: "aiming", FLYING: "flying", SUCCEEDED: "succeeded", FAILED: "failed" });
