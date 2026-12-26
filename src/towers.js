@@ -10,7 +10,7 @@
 // Each mission's hint pull is measured, not designed: scripts/balance-towers.mjs
 // searches the same grid of pulls the campaign balancer does and stores the
 // most forgiving shot that actually brings the target down.
-import { TOWER_ROUTES } from "./tower-routes.js?v=0.54.1";
+import { TOWER_ROUTES } from "./tower-routes.js?v=0.54.2";
 
 const FLOOR = 586;
 // Vertical post standing on `base` (the floor or the top of something).

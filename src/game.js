@@ -1,7 +1,7 @@
-import { DEFAULT_LEVEL, WORLD } from "./levels.js?v=0.54.1";
-import { FIXED_STEP, clamp, contains, magnitude, POWER, scoreTowerStep, startBody, stepPhysics, SPARED_SHOT_POINTS } from "./physics.js?v=0.54.1";
-import { HERO_MASS, blastWorld, cloneWorld, createWorld, stepWorld, worldAsleep } from "./blocks.js?v=0.54.1";
-export { DEFAULT_LEVEL, LEVELS, WORLD, getLevel } from "./levels.js?v=0.54.1";
+import { DEFAULT_LEVEL, WORLD } from "./levels.js?v=0.54.2";
+import { FIXED_STEP, clamp, contains, magnitude, POWER, scoreTowerStep, startBody, stepPhysics, SPARED_SHOT_POINTS } from "./physics.js?v=0.54.2";
+import { HERO_MASS, blastWorld, cloneWorld, createWorld, stepWorld, worldAsleep } from "./blocks.js?v=0.54.2";
+export { DEFAULT_LEVEL, LEVELS, WORLD, getLevel } from "./levels.js?v=0.54.2";
 
 export const GameMode = Object.freeze({ QUICK: "quickSling", ONE_MOVE: "oneMoveChallenge" });
 export const GamePhase = Object.freeze({ READY: "ready", AIMING: "aiming", FLYING: "flying", SUCCEEDED: "succeeded", FAILED: "failed" });
@@ -166,14 +166,18 @@ export class GameModel {
     this.avatarPosition = this.clampedSlingPoint({ x: point.x - this.slingGrabOffset.x, y: point.y - this.slingGrabOffset.y });
     this.rotation = Math.atan2(this.anchor.y - this.avatarPosition.y, this.anchor.x - this.avatarPosition.x);
   }
+  cancelAim() {
+    if (this.phase !== GamePhase.AIMING) return;
+    this.phase = GamePhase.READY;
+    this.avatarPosition = copy(this.anchor);
+    this.rotation = 0;
+    this.emit("cancel-shot");
+  }
   releaseSling() {
     if (this.phase !== GamePhase.AIMING) return false;
     const velocity = this.velocityForPull(this.avatarPosition);
     if (magnitude(velocity) < 85) {
-      this.phase = GamePhase.READY;
-      this.avatarPosition = copy(this.anchor);
-      this.rotation = 0;
-      this.emit("cancel-shot");
+      this.cancelAim();
       return false;
     }
     this.previousShot = { launchVelocity: copy(velocity), launchPosition: copy(this.avatarPosition), layoutOffset: this.layoutOffset, levelId: this.level.id, personality: this.personality, moves: [] };

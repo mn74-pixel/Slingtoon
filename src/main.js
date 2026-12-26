@@ -1,16 +1,16 @@
-import { GameModel, GameMode, GamePhase, LEVELS, modifierName } from "./game.js?v=0.54.1";
-import { GameRenderer } from "./render.js?v=0.54.1";
-import { GameAudio } from "./audio.js?v=0.54.1";
-import { FaceStudio } from "./face-studio.js?v=0.54.1";
-import { CHARACTER_UNLOCKS, PROGRESS_KEY, TOKEN_SCORE_STEP, characterLock, countMastered, countStars, isMastered, readProgress, hintOffer, purchaseHint, recordStreak, rewardSuccess, medalText } from "./progress.js?v=0.54.1";
-import { STREAK_MAX_SHOTS, STREAK_MIN_POOL, canStartStreak, createStreakRun, drawStreakMission, landStreakShot, spendStreakShot, streakSummary } from "./streak.js?v=0.54.1";
-import { CHALLENGE_TRIES, DAILY_KEY, challengeGrid, challengeHash, challengeLevel, challengeScore, closeTry, createDaily, createDuel, dayNumber, liveDays, openTry, parseChallenge, readDaily, recordDaily, triesText } from "./challenge.js?v=0.54.1";
-import { readSettings, saveSettings } from "./settings.js?v=0.54.1";
-import { shareResult } from "./share-card.js?v=0.54.1";
-import { CHAPTERS } from "./levels.js?v=0.54.1";
-import { settledAim, trimAimTrail } from "./aim-settle.js?v=0.54.1";
-import { RENDER_MAX_PIXELS, nextPixelBudget, overlayInset } from "./viewport.js?v=0.54.1";
-import { approachTimeFeel, armTimeFeel, createTimeFeel, punchTimeFeel, timeScale } from "./time-feel.js?v=0.54.1";
+import { GameModel, GameMode, GamePhase, LEVELS, modifierName } from "./game.js?v=0.54.2";
+import { GameRenderer } from "./render.js?v=0.54.2";
+import { GameAudio } from "./audio.js?v=0.54.2";
+import { FaceStudio } from "./face-studio.js?v=0.54.2";
+import { CHARACTER_UNLOCKS, PROGRESS_KEY, TOKEN_SCORE_STEP, characterLock, countMastered, countStars, isMastered, readProgress, hintOffer, purchaseHint, recordStreak, rewardSuccess, medalText } from "./progress.js?v=0.54.2";
+import { STREAK_MAX_SHOTS, STREAK_MIN_POOL, canStartStreak, createStreakRun, drawStreakMission, landStreakShot, spendStreakShot, streakSummary } from "./streak.js?v=0.54.2";
+import { CHALLENGE_TRIES, DAILY_KEY, challengeGrid, challengeHash, challengeLevel, challengeScore, closeTry, createDaily, createDuel, dayNumber, liveDays, openTry, parseChallenge, readDaily, recordDaily, triesText } from "./challenge.js?v=0.54.2";
+import { readSettings, saveSettings } from "./settings.js?v=0.54.2";
+import { shareResult } from "./share-card.js?v=0.54.2";
+import { CHAPTERS } from "./levels.js?v=0.54.2";
+import { settledAim, trimAimTrail } from "./aim-settle.js?v=0.54.2";
+import { RENDER_MAX_PIXELS, nextPixelBudget, overlayInset } from "./viewport.js?v=0.54.2";
+import { approachTimeFeel, armTimeFeel, createTimeFeel, punchTimeFeel, timeScale } from "./time-feel.js?v=0.54.2";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -44,7 +44,7 @@ const elements = {
   againButton: $("#againButton"),
   streakHud: $("#streakHud"),
   streakLabel: $("#streakLabel"),
-  dailyButton: $("#dailyButton"),
+  dailyNote: $("#dailyNote"),
   startDaily: $("#startDaily"),
   shareButton: $("#shareButton"),
   streakCount: $("#streakCount"),
@@ -117,7 +117,7 @@ let progress = loadProgress();
 let highestUnlockedLevel = progress.highestUnlockedLevel;
 let mapChapterIndex = 0;
 let lastReward = null;
-const FULLSCREEN_TIP_KEY = "slingtoon-fullscreen-tip-0.54.1";
+const FULLSCREEN_TIP_KEY = "slingtoon-fullscreen-tip-0.54.2";
 
 function loadProgress() {
   try {
@@ -673,7 +673,7 @@ function updateMissionUi() {
   const offersChoice = Boolean(model.level.editable);
   elements.oneMoveMode.hidden = !offersChoice;
   elements.quickMode.hidden = !offersChoice;
-  elements.levelIndicator.textContent = `${currentLevelIndex + 1} / ${LEVELS.length}`;
+  elements.levelIndicator.textContent = `MAPA\n${currentLevelIndex + 1}/${LEVELS.length}`;
 }
 
 function updateLevelNavigation() {
@@ -687,7 +687,7 @@ function updateLevelNavigation() {
     : nextLevelLocked
       ? "Ukończ tę misję, aby odblokować następną"
       : "Następny poziom";
-  elements.levelIndicator.textContent = `${currentLevelIndex + 1} / ${LEVELS.length}`;
+  elements.levelIndicator.textContent = `MAPA\n${currentLevelIndex + 1}/${LEVELS.length}`;
 }
 
 function setLevelIndex(index) {
@@ -870,7 +870,7 @@ function cancelPointer(event) {
   if (event.pointerId !== activePointer) return;
   if (interaction === "object") model.endObjectMove(true);
   if (interaction === "sling" && model.phase === GamePhase.AIMING) {
-    model.resetLevel(false);
+    model.cancelAim();
   }
   activePointer = null;
   interaction = null;
@@ -922,10 +922,10 @@ function showChallengeResult() {
 // The daily challenge states its own news: waiting, or already done.
 function updateDailyUi() {
   const today = dayNumber(), done = daily.lastDay === today, days = liveDays(daily, today);
-  elements.startDaily.textContent = done ? "☀ DZIEŃ ✓" : "☀ WYZWANIE DNIA";
-  elements.dailyButton.classList.toggle("is-waiting", !done);
-  elements.dailyButton.disabled = inRun() || [GamePhase.AIMING, GamePhase.FLYING].includes(model.phase);
-  elements.dailyButton.title = `Wyzwanie dnia ${today}: trzy misje, te same dla wszystkich${done ? " · dziś zaliczone" : ""}${days > 0 ? ` · dni z rzędu: ${days}` : ""}`;
+  elements.startDaily.textContent = done ? "WYZWANIE DNIA ✓" : "WYZWANIE DNIA";
+  elements.startDaily.disabled = inRun() || [GamePhase.AIMING, GamePhase.FLYING].includes(model.phase);
+  elements.dailyNote.textContent = "Wyzwanie dnia · 3 misje wspólne dla wszystkich. " +
+    (done ? "Dziś zaliczone. " : "") + (days ? `Dni z rzędu: ${days}.` : "Jutro nowy zestaw.");
 }
 
 // What the share button sends depends on what is on the panel.
@@ -1195,7 +1195,7 @@ elements.soundButton.addEventListener("click", () => {
   saveSettings(() => window.localStorage, settings);
 });
 elements.shareButton.addEventListener("click", () => { shareCurrentResult(); });
-elements.dailyButton.addEventListener("click", startDaily);
+
 elements.startDaily.addEventListener("click", startDaily);
 elements.fullscreenButton.addEventListener("click", () => enterFullscreen().catch(() => openFullscreenGuide()));
 elements.fullscreenBackdrop.addEventListener("click", closeFullscreenGuide);
@@ -1272,7 +1272,7 @@ window.addEventListener("keydown", (event) => {
     const [dx, dy] = offsets[event.key];
     model.dragSling({ x: model.avatarPosition.x + dx, y: model.avatarPosition.y + dy });
   }
-  if (event.key === "Escape" && model.phase === GamePhase.AIMING) model.resetLevel(false);
+  if (event.key === "Escape" && model.phase === GamePhase.AIMING) model.cancelAim();
 });
 
 // A friend's link opens straight onto the challenge, with nothing to unlock
@@ -1287,7 +1287,7 @@ function openChallengeLink() {
 
 window.addEventListener("load", () => {
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("./sw.js?v=0.54.1").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=0.54.2").catch(() => {});
   }
   scheduleFullscreenSuggestion();
   syncGameViewport();

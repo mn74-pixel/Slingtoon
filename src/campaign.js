@@ -1,8 +1,8 @@
-import { TOWER_CHAPTERS } from "./towers.js?v=0.54.1";
+import { TOWER_CHAPTERS } from "./towers.js?v=0.54.2";
 // Authored campaign layouts. Coordinates describe actual colliders, not decoration.
 // Routes are measured offline with the same solver used by the game.
-import { CAMPAIGN_ROUTES } from "./campaign-routes.js?v=0.54.1";
-import { PROP_CLEARANCE, clearanceBetween, goalParts, propParts, spansVertically } from "./prop-art.js?v=0.54.1";
+import { CAMPAIGN_ROUTES } from "./campaign-routes.js?v=0.54.2";
+import { PROP_CLEARANCE, clearanceBetween, goalParts, propParts, spansVertically } from "./prop-art.js?v=0.54.2";
 
 export const CHAPTERS = Object.freeze([
   { id: "home", name: "Domowy chaos", subtitle: "Od drzemki do pierwszej kaczki", scene: "bedroom" },
