@@ -1,4 +1,4 @@
-import { DEFAULT_MIMIC_STRENGTH, buildExpressionSheet, mimicAnchors, opaqueBounds } from "./face-mimic.js?v=0.54.1";
+import { DEFAULT_MIMIC_STRENGTH, buildExpressionSheet, mimicAnchors, opaqueBounds } from "./face-mimic.js?v=0.54.2";
 
 const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value));
 

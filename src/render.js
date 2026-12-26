@@ -1,14 +1,14 @@
-import { GameMode, GamePhase, Modifier, Personality, WORLD } from "./game.js?v=0.54.1";
-import { RENDER_MAX_PIXELS, clientPointToWorld, createCropFreeViewport, edgeMarker, renderScale } from "./viewport.js?v=0.54.1";
-import { POUCH_HALF, REST_LEAN, pouchEnds, restPosition, restingGrip, slingFrame, slingGrip } from "./sling-art.js?v=0.54.1";
-import { drawInteractions, drawObjective } from "./interactions-renderer.js?v=0.54.1";
-import { drawCampaignGoal, drawCampaignScene, drawWorldCompanion, setSceneBleed } from "./world-renderer.js?v=0.54.1";
-import { drawSceneLife } from "./scene-life.js?v=0.54.1";
-import { createRng, sprayAngle, stepParticle } from "./particles.js?v=0.54.1";
-import { speechBubbleLayout } from "./prop-art.js?v=0.54.1";
-import { BLOCK_COLOURS, drawTowerBlocks } from "./tower-art.js?v=0.54.1";
-import { surfaceBelow } from "./physics.js?v=0.54.1";
-import { EDGE, ball, bush, clouds, curtain, finishScene, glow, grass, hills, lamp, linear, picture, planks, plant, room, shape, shelf, sky, slab, softShadow, strip, stroke, sun, tree, volume, water, windowFrame } from "./scenery.js?v=0.54.1";
+import { GameMode, GamePhase, Modifier, Personality, WORLD } from "./game.js?v=0.54.2";
+import { RENDER_MAX_PIXELS, clientPointToWorld, createCropFreeViewport, edgeMarker, renderScale } from "./viewport.js?v=0.54.2";
+import { POUCH_HALF, REST_LEAN, pouchEnds, restPosition, restingGrip, slingFrame, slingGrip } from "./sling-art.js?v=0.54.2";
+import { drawInteractions, drawObjective } from "./interactions-renderer.js?v=0.54.2";
+import { drawCampaignGoal, drawCampaignScene, drawWorldCompanion, setSceneBleed } from "./world-renderer.js?v=0.54.2";
+import { drawSceneLife } from "./scene-life.js?v=0.54.2";
+import { createRng, sprayAngle, stepParticle } from "./particles.js?v=0.54.2";
+import { speechBubbleLayout } from "./prop-art.js?v=0.54.2";
+import { BLOCK_COLOURS, drawTowerBlocks } from "./tower-art.js?v=0.54.2";
+import { surfaceBelow } from "./physics.js?v=0.54.2";
+import { EDGE, ball, bush, clouds, curtain, finishScene, glow, grass, hills, lamp, linear, picture, planks, plant, room, shape, shelf, sky, slab, softShadow, strip, stroke, sun, tree, volume, water, windowFrame } from "./scenery.js?v=0.54.2";
 
 // How long the hero takes to turn around when a bounce sends them back.
 const TURN_SECONDS = 0.12;

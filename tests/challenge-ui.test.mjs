@@ -22,7 +22,7 @@ test("link, daily, sharing, streak and settings work through the real interface"
   assert.equal(title(), LEVELS[11].mission.title);
   assert.equal(window.location.hash, "", "a reload goes back to the player's own game");
   assert.equal(elements.streakHud.hidden, false);
-  assert.equal(elements.dailyButton.disabled, true);
+  assert.equal(elements.startDaily.disabled, true);
   shoot(miss); advance(30);
   elements.restartButton.click(); // The R key must not erase the miss.
   assert.match(elements.streakShots.title, /: 5$/);
@@ -34,7 +34,10 @@ test("link, daily, sharing, streak and settings work through the real interface"
   assert.match(shared.at(-1), /https:\/\/example\.test\/#misja=12-2$/);
 
   // The daily: three missions and one record.
-  elements.dailyButton.click();
+  elements.levelIndicator.click();
+  assert.ok(elements.missionMap.open);
+  elements.startDaily.click();
+  assert.ok(!elements.missionMap.open);
   for (const level of dailyLevels(dayNumber(), LEVELS)) {
     assert.equal(title(), level.mission.title);
     shoot(level.assistPull); advance(520);
@@ -42,7 +45,7 @@ test("link, daily, sharing, streak and settings work through the real interface"
   assert.equal(elements.streakHud.hidden, true);
   assert.equal(elements.resultReward.textContent, "🎯\n🎯\n🎯");
   assert.equal(JSON.parse(saved.get("slingtoon-daily-v1")).days, 1);
-  assert.equal(elements.dailyButton.classes.has("is-waiting"), false);
+  assert.match(elements.dailyNote.textContent, /Dziś zaliczone/);
   elements.shareButton.click(); await settle();
   assert.ok(shared.at(-1).endsWith(`#dzien=${dayNumber()}-3`));
   assert.equal(medals(), campaign);

@@ -1,5 +1,5 @@
 // One deterministic solver for the live game, previews and replays.
-import { HERO_MASS, blastWorld, stepWorld, worldAsleep } from "./blocks.js?v=0.54.1";
+import { HERO_MASS, blastWorld, stepWorld, worldAsleep } from "./blocks.js?v=0.54.2";
 export const FIXED_STEP = 1 / 120;
 export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 export const magnitude = (p) => Math.hypot(p.x, p.y);

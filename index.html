@@ -20,10 +20,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="SlingToon">
   <title>SlingToon — wystrzel się z łóżka. 120 misji chaosu</title>
-  <link rel="manifest" href="manifest.webmanifest?v=0.54.1">
+  <link rel="manifest" href="manifest.webmanifest?v=0.54.2">
   <link rel="icon" href="assets/icon-192.png" sizes="192x192">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=0.54.1">
+  <link rel="stylesheet" href="styles.css?v=0.54.2">
 </head>
 <body>
   <div class="ambient ambient--one" aria-hidden="true"></div>
@@ -59,7 +59,6 @@
           <img id="faceButtonThumb" class="face-button__thumb" alt="" hidden>
         </button>
         <input id="faceInput" type="file" accept="image/*,.heic,.heif" hidden>
-        <button id="dailyButton" class="icon-button daily-button" type="button" title="Wyzwanie dnia" aria-label="Wyzwanie dnia">☀</button>
         <button id="soundButton" class="icon-button" type="button" title="Muzyka i dźwięki" aria-label="Muzyka i dźwięki">♫</button>
         <button id="fullscreenButton" class="icon-button" type="button" title="Pełny ekran" aria-label="Włącz pełny ekran" aria-pressed="false">⛶</button>
       </div>
@@ -70,7 +69,7 @@
         <div class="mission-strip">
           <nav class="level-nav" aria-label="Nawigacja poziomów">
             <button id="previousLevel" class="level-nav__button" type="button" aria-label="Poprzedni poziom">‹</button>
-            <button id="levelIndicator" class="level-nav__indicator" type="button" aria-label="Otwórz mapę misji" aria-haspopup="dialog">1 / 8</button>
+            <button id="levelIndicator" class="level-nav__indicator" type="button" aria-label="Otwórz mapę misji" aria-haspopup="dialog">MAPA</button>
             <button id="nextLevel" class="level-nav__button" type="button" aria-label="Następny poziom">›</button>
           </nav>
           <div class="mission-copy">
@@ -141,21 +140,22 @@
     </main>
 
     <footer>
-      <span>SLINGTOON WEB 0.54.1</span>
+      <span>SLINGTOON WEB 0.54.2</span>
       <span>Offline PWA · GitHub Pages Ready</span>
     </footer>
     <p id="keyboardHelp" class="keyboard-help">Dotyk: pociągnij bohatera i puść. Klawiatura: spacja rozpoczyna celowanie, strzałki zmieniają naciąg, spacja wystrzeliwuje. W locie: spacja = FIK w górę (od misji 5), strzałka w dół = KAMIEŃ w dół (od misji 17). R = ponów.</p>
   </div>
 
   <dialog id="missionMap" class="mission-map" aria-labelledby="missionMapTitle">
-    <header><div><span class="eyebrow">KONTROLOWANA KATASTROFA</span><h2 id="missionMapTitle">Dokąd dziś polecimy?</h2></div><button id="closeMissions" type="button" class="icon-button" aria-label="Zamknij mapę misji">×</button></header>
+    <header><div><span class="eyebrow">PRZYGODA I WYZWANIA</span><h2 id="missionMapTitle">Mapa misji</h2></div><button id="closeMissions" type="button" class="icon-button" aria-label="Zamknij mapę misji">×</button></header>
     <p id="campaignSummary">Przygoda: 0 / 120 misji · ★ 0 / 120 gwiazdek</p>
     <div class="chapter-controls">
       <label for="chapterSelect">ROZDZIAŁ<select id="chapterSelect" aria-label="Wybierz rozdział"></select></label>
       <button id="resumeMission" class="cta" type="button">KONTYNUUJ →</button>
-      <button id="startDaily" class="cta cta--daily" type="button">☀ WYZWANIE DNIA</button>
+      <button id="startDaily" class="cta cta--daily" type="button">WYZWANIE DNIA</button>
       <button id="startStreak" class="cta cta--streak" type="button">⚡ SERIA</button>
     </div>
+    <p id="dailyNote" class="map-note"></p>
     <p id="chapterSummary"></p>
     <p id="streakNote" class="map-note map-note--streak"></p>
     <p class="map-note">Przejście otwiera kolejną misję. Gwiazdki są opcjonalne. Co 200 punktów dostajesz żeton podpowiedzi.</p>
@@ -270,7 +270,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <noscript>Do uruchomienia SlingToon potrzebna jest obsługa JavaScript.</noscript>
-  <script defer src="src/boot.js?v=0.54.1"></script>
-  <script type="module" src="src/main.js?v=0.54.1"></script>
+  <script defer src="src/boot.js?v=0.54.2"></script>
+  <script type="module" src="src/main.js?v=0.54.2"></script>
 </body>
 </html>

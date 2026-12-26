@@ -1,6 +1,6 @@
-import { CHAPTERS, EXTRA_LEVELS } from "./campaign.js?v=0.54.1";
-import { towerMissions } from "./towers.js?v=0.54.1";
-export { CHAPTERS } from "./campaign.js?v=0.54.1";
+import { CHAPTERS, EXTRA_LEVELS } from "./campaign.js?v=0.54.2";
+import { towerMissions } from "./towers.js?v=0.54.2";
+export { CHAPTERS } from "./campaign.js?v=0.54.2";
 const point = (x, y) => ({ x, y });
 // The title already states the joke of the mission; the hero answers it.
 const DRAMA = ["TO BYŁ WYSTĘP ŻYCIA. DOBRANOC.", "PROSZĘ NIE KLASKAĆ. PRÓBUJĘ SPAĆ.", "KTOŚ TO NAGRAŁ? BO DRUGI RAZ NIE LECĘ.", "OSKAR ZA LĄDOWANIE. KOŁDRA ZA CAŁOKSZTAŁT.", "DRAMAT W JEDNYM AKCIE. Z LĄDOWANIEM."];

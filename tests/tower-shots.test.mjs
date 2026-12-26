@@ -147,3 +147,16 @@ test("heroes left by the sling are worth points, and precision is the first hero
   const flight = rewardSuccess(freshProgress(), { id: "f", attempts: 1, star: true, mode: "quick", hintStage: 0 });
   assert.deepEqual([flight.score, flight.precision], [220, true]);
 });
+
+test("cancelling aim on shot two preserves tower damage and ammo", () => {
+  const model = new GameModel(() => {}, byNumber(89));
+  shoot(model, DENT[89]);
+  const before = snapshot(model.world);
+  assert.ok(model.beginSling(model.anchor));
+  model.dragSling(DENT[89]);
+  model.cancelAim();
+  assert.equal(model.phase, GamePhase.READY);
+  assert.equal(model.shotsLeft, 2);
+  assert.deepEqual(snapshot(model.world), before);
+  assert.deepEqual(model.avatarPosition, model.anchor);
+});
